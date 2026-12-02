@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 20: never stuck</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 21: assassin</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn
@@ -429,8 +429,14 @@
   const warrior=new THREE.Group();
   const body=new THREE.Group();warrior.add(body);
   const M=(c,r,m)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
-  const suit=M(0x16214d,0.62,0.22),suit2=M(0x27407f,0.5,0.3),skin=M(0x101a3a,0.85,0),
-        gold=M(0x9fb0cc,0.3,0.8),white=new THREE.MeshBasicMaterial({color:0x6fe6f2});
+  const suit=M(0x121a3c,0.75,0.08),      // robe
+        suit2=M(0x1d2a55,0.72,0.10),      // under-layer
+        skin=M(0x0a0d1a,0.95,0),          // whatever is inside the hood, kept dark
+        leather=M(0x3a2c21,0.85,0.05),    // bracers, belt, boots
+        steel=M(0x8e97a6,0.35,0.85),      // buckles and blade
+        linen=M(0x2a3358,0.9,0),
+        gold=M(0x8e97a6,0.35,0.85),
+        white=new THREE.MeshBasicMaterial({color:0xcfd8e6});
   function mesh(g,m,x,y,z,sx,sy,sz){const o=new THREE.Mesh(g,m);o.position.set(x||0,y||0,z||0);if(sx!==undefined)o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;return o;}
   // tapered limb segment hanging downwards from its own origin
   function seg(rt,rb,len,m,flat){const g=new THREE.CylinderGeometry(rt,rb,len,16,1,false);g.translate(0,-len/2,0);const o=mesh(g,m);if(flat)o.scale.z=flat;return o;}
@@ -448,21 +454,44 @@
   torso.add(lathe([[0.004,-0.32],[0.098,-0.315],[0.158,-0.25],[0.178,-0.14],[0.168,-0.04],[0.140,0.02],[0.004,0.03]],suit,0.74));
   // trapezius wedge so the neck does not sit on a stick
   for(const sx of [-1,1])torso.add(ball(0.085,suit,sx*0.085,0.555,-0.005,1.25,0.55,0.9));
-  { const b=mesh(new THREE.TorusGeometry(0.150,0.024,8,26),gold,0,-0.015,0);b.rotation.x=Math.PI/2;b.scale.set(1,0.68,1);torso.add(b);
-    torso.add(mesh(new THREE.BoxGeometry(0.080,0.058,0.03),gold,0,-0.015,0.112)); }
-  { const sh=new THREE.Shape();sh.absarc(0,0,0.080,Math.PI*0.25,Math.PI*1.75,false);sh.absarc(0.040,0,0.066,Math.PI*1.75,Math.PI*0.25,true);
-    const em=new THREE.Mesh(new THREE.ShapeGeometry(sh),new THREE.MeshBasicMaterial({color:0x7fc9db,side:THREE.DoubleSide}));
-    em.position.set(0,0.38,0.118);em.scale.setScalar(0.52);torso.add(em); }
+  { const b=mesh(new THREE.TorusGeometry(0.152,0.030,8,26),leather,0,-0.015,0);b.rotation.x=Math.PI/2;b.scale.set(1,0.62,1);torso.add(b);
+    torso.add(mesh(new THREE.BoxGeometry(0.072,0.054,0.028),steel,0,-0.015,0.116));
+    const sash=mesh(new THREE.BoxGeometry(0.085,0.46,0.022),linen,0.100,-0.24,0.082);sash.rotation.z=0.10;torso.add(sash);
+    const pouch=mesh(new THREE.BoxGeometry(0.095,0.085,0.055),leather,-0.115,-0.055,0.075);torso.add(pouch); }
+  // robe skirt: panels hanging from the belt, free to swing
+  const skirt=new THREE.Group();skirt.position.y=-0.02;torso.add(skirt);
+  const panels=[];
+  for(let i=0;i<8;i++){
+    const a=i/8*Math.PI*2,r=0.138;
+    const p=new THREE.Group();p.position.set(Math.sin(a)*r,0,Math.cos(a)*r*0.72);p.rotation.y=a;
+    const m=mesh(new THREE.BoxGeometry(0.125,0.52,0.028),suit,0,-0.26,0);
+    m.castShadow=true;p.add(m);skirt.add(p);panels.push({p,a});
+  }
+  { const st=mesh(new THREE.BoxGeometry(0.040,0.60,0.020),leather,-0.030,0.26,0.104);st.rotation.z=-0.42;torso.add(st); }
+  { const st=mesh(new THREE.BoxGeometry(0.036,0.56,0.020),leather,0.020,0.26,-0.096);st.rotation.z=0.38;torso.add(st); }
+  { const cl=mesh(new THREE.SphereGeometry(0.172,20,12,0,Math.PI*2,0,Math.PI*0.5),suit2,0,0.508,-0.02,1.08,0.46,0.86);
+    cl.castShadow=true;torso.add(cl); }                                      // short shoulder cloak
   // --- neck + head ---
   { const n=seg(0.055,0.068,0.105,skin);n.position.y=0.655;torso.add(n); }
   const head=new THREE.Group();head.position.y=SHO-HIP+0.175;torso.add(head);
-  head.add(ball(0.107,skin,0,0,0.004,0.92,1.14,1.0));                       // skull
-  head.add(ball(0.097,skin,0,-0.072,0.030,0.80,0.62,0.86));                 // jaw
-  { const hd=mesh(new THREE.SphereGeometry(0.118,20,16,0,Math.PI*2,0,Math.PI*0.70),suit,0,0.006,-0.012,1.02,1.16,1.08);head.add(hd); } // hood
-  head.add(ball(0.118,suit,0,0.006,-0.052,1.0,1.05,0.88));                  // back of hood
-  head.add(ball(0.092,suit2,0,-0.060,0.028,0.94,0.70,0.94));                // mask over nose and mouth
-  { const v=mesh(new THREE.PlaneGeometry(0.130,0.024),white,0,0.006,0.103);v.castShadow=false;head.add(v); }
-  for(const sx of [-1,1])head.add(ball(0.030,suit,sx*0.100,-0.010,-0.008,0.9,1.3,0.9));
+  head.add(ball(0.102,skin,0,0,-0.004,0.92,1.14,0.98));                       // head, mostly unseen
+  head.add(ball(0.092,skin,0,-0.074,0.026,0.80,0.58,0.86));                 // jaw, wrapped
+  head.add(ball(0.086,linen,0,-0.080,0.014,0.98,0.52,0.86));                // cloth over nose and mouth
+  // the hood: a cowl that sits well forward, so the face stays in shadow
+  { const hd=mesh(new THREE.SphereGeometry(0.128,22,16,0,Math.PI*2,0,Math.PI*0.78),suit,0,0.016,-0.072,1.03,1.16,0.98);head.add(hd); }
+  head.add(ball(0.124,suit,0,0.004,-0.092,1.02,1.08,0.95));                 // back of the cowl
+  for(const sx of [-1,1])head.add(ball(0.046,suit,sx*0.104,-0.034,-0.030,0.80,1.55,1.30));  // sides drawn down past the cheeks
+  { // the peak: a folded point reaching out over the brow
+    const pk=mesh(new THREE.ConeGeometry(0.100,0.30,4),suit,0,0.046,0.028);
+    pk.rotation.set(1.78,Math.PI/4,0);pk.scale.set(1.08,1,0.42);head.add(pk); }
+  { const br=mesh(new THREE.TorusGeometry(0.104,0.019,6,18,Math.PI*1.15),suit,0,0.030,-0.010);
+    br.rotation.set(0.62,0,-Math.PI*0.075);head.add(br); }                               // rolled edge of the hood
+  // nothing of the face but a pair of eyes
+  for(const sx of [-1,1]){
+    const e=mesh(new THREE.SphereGeometry(0.016,10,8),white,sx*0.034,-0.004,0.098,1.0,0.40,0.35);
+    e.rotation.z=sx*0.18;e.castShadow=false;head.add(e);}
+  { const sc=mesh(new THREE.ConeGeometry(0.115,0.34,4),suit,0,-0.030,-0.095);
+    sc.rotation.set(-0.55,Math.PI/4,0);sc.scale.set(1,1,0.55);head.add(sc); }  // the hood's tail down the back
 
   // --- arms ---
   function makeArm(sx){
@@ -472,7 +501,9 @@
     const el=new THREE.Group();el.position.y=-0.300;g.add(el);
     el.add(ball(0.049,suit2,0,0,0));
     el.add(seg(0.049,0.038,0.265,suit2));                                   // forearm
-    { const cu=seg(0.054,0.046,0.080,gold);cu.position.y=-0.185;el.add(cu); }
+    { const br=seg(0.058,0.050,0.165,leather);br.position.y=-0.085;el.add(br); }     // bracer
+    for(const yy of [-0.10,-0.185]){const st=mesh(new THREE.TorusGeometry(0.054,0.0075,6,14),linen,0,yy,0);st.rotation.x=Math.PI/2;el.add(st);}
+    { const bl=mesh(new THREE.BoxGeometry(0.014,0.012,0.175),steel,0,-0.215,0.055);el.add(bl); } // blade housed along the wrist
     const hand=new THREE.Group();hand.position.y=-0.265;el.add(hand);
     hand.add(ball(0.042,suit,0,-0.032,0.004,0.72,1.30,1.05));               // palm and fingers
     hand.add(ball(0.021,suit,sx*0.030,-0.026,0.010,0.85,1.0,1.0));          // thumb
@@ -490,9 +521,10 @@
     kn.add(seg(0.076,0.046,0.420,suit2));                                   // calf
     const an=new THREE.Group();an.position.y=-0.420;kn.add(an);
     an.add(ball(0.048,suit,0,0,0,1,0.9,1));
-    an.add(mesh(new THREE.BoxGeometry(0.096,0.062,0.200),suit,0,-0.030,0.038));   // boot
-    an.add(ball(0.048,suit,0,-0.030,0.128,1,0.60,0.85));                    // toe
-    an.add(mesh(new THREE.BoxGeometry(0.086,0.034,0.060),suit2,0,-0.048,-0.042)); // heel
+    an.add(mesh(new THREE.BoxGeometry(0.096,0.062,0.200),leather,0,-0.030,0.038));  // boot
+    an.add(ball(0.048,leather,0,-0.030,0.128,1,0.60,0.85));                 // toe
+    an.add(mesh(new THREE.BoxGeometry(0.086,0.034,0.060),leather,0,-0.048,-0.042)); // heel
+    for(const yy of [0.04,0.13]){const w=mesh(new THREE.TorusGeometry(0.058,0.010,6,14),linen,0,yy,0);w.rotation.x=Math.PI/2;an.add(w);} // wraps
     return {g,kn,an};
   }
   const LL=makeLeg(-1),LR=makeLeg(1);
@@ -500,13 +532,13 @@
   // --- cape ---
   const capeGeo=new THREE.PlaneGeometry(0.30,1.10,4,12);capeGeo.translate(0,-0.55,0);
   const capeBase=capeGeo.attributes.position.array.slice();
-  const cape=new THREE.Mesh(capeGeo,new THREE.MeshStandardMaterial({color:0x1d3272,roughness:0.85,side:THREE.DoubleSide}));
+  const cape=new THREE.Mesh(capeGeo,new THREE.MeshStandardMaterial({color:0x16204a,roughness:0.92,side:THREE.DoubleSide}));
   cape.position.set(0,SHO+0.06,-0.085);cape.castShadow=true;body.add(cape);
-  { const cl=mesh(new THREE.TorusGeometry(0.075,0.018,6,16,Math.PI*1.2),gold,0,SHO+0.07,-0.02);cl.rotation.set(Math.PI/2,0,Math.PI*0.9);body.add(cl); }
+  { const cl=mesh(new THREE.TorusGeometry(0.075,0.018,6,16,Math.PI*1.2),steel,0,SHO+0.07,-0.02);cl.rotation.set(Math.PI/2,0,Math.PI*0.9);body.add(cl); }
   // --- back thrusters ---
   const flames=[];
   for(const sx of [-1,1]){
-    body.add(mesh(new THREE.CylinderGeometry(0.047,0.056,0.30,14),suit2,sx*0.082,SHO-0.21,-0.135));
+    body.add(mesh(new THREE.CylinderGeometry(0.036,0.044,0.26,12),leather,sx*0.086,SHO-0.23,-0.128));
     const f=mesh(new THREE.ConeGeometry(0.050,0.44,10),new THREE.MeshBasicMaterial({color:0xff9a2e}),sx*0.082,SHO-0.56,-0.135);
     f.rotation.x=Math.PI;f.visible=false;f.castShadow=false;body.add(f);flames.push(f);
   }
@@ -943,6 +975,15 @@
     body.position.y+=(bob-body.position.y)*k;
     torso.rotation.y+=(twist-torso.rotation.y)*k;
     head.rotation.x+=((-lean*0.65)-head.rotation.x)*k;    // keep his eyes on the horizon
+    // the robe panels trail and part as he moves
+    for(let i=0;i<panels.length;i++){
+      const q=panels[i],fw=Math.cos(q.a),side=Math.sin(q.a);
+      const sw=Math.min(1,P.speed/7),lift=(dip>0?-0.5*dip:0);
+      const tx=-fw*(0.18+sw*0.55)+lift+Math.sin(capeT*5+i)*0.03*(0.3+sw);
+      const tz=side*(0.05+sw*0.22);
+      q.p.rotation.x+=(tx-q.p.rotation.x)*Math.min(1,dt*7);
+      q.p.rotation.z+=(tz-q.p.rotation.z)*Math.min(1,dt*7);
+    }
     capeT+=dt;
     const cp=capeGeo.attributes.position,sp=Math.min(1,P.speed/11)+(P.flying?0.8:0)+(P.onGround||P.climbing?0:0.3);
     for(let i=0;i<cp.count;i++){const y=capeBase[i*3+1],t=-y,xx=capeBase[i*3];
