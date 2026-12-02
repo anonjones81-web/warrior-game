@@ -889,6 +889,24 @@
     }else{c.g.position.x=nx;c.g.position.z=nz;}
     c.g.rotation.y=c.heading;
     for(const w of c.wheels)if(w.rotation)w.rotation.x-=c.speed*dt*2.6;
+    // anyone standing in front of a moving car goes down
+    { const cs=Math.cos(c.heading),sn=Math.sin(c.heading);
+      for(const f of foes){
+        if(f.down)continue;
+        if(Math.abs(f.g.position.y-c.g.position.y)>2)continue;
+        const dx=f.g.position.x-c.g.position.x,dz=f.g.position.z-c.g.position.z;
+        const lx=dx*cs-dz*sn, lz=dx*sn+dz*cs;
+        if(Math.abs(lx)>1.25||Math.abs(lz)>2.5)continue;
+        if(Math.abs(c.speed)>4){
+          f.hp=0;f.down=0.001;f.state='down';
+          f.fling={vx:Math.sin(c.heading)*c.speed*0.85,vz:Math.cos(c.heading)*c.speed*0.85,t:0.9};
+          shake=Math.max(shake,0.38);c.speed*=0.74;toast('You knocked a looter flying.',1600);
+        }else{
+          const d=Math.hypot(dx,dz)||1;
+          f.g.position.x+=dx/d*0.06;f.g.position.z+=dz/d*0.06;
+        }
+      }
+    }
     P.pos.set(c.g.position.x,0,c.g.position.z);P.onGround=true;P.vy=0;P.speed=Math.abs(c.speed);
     P.face=c.heading;
   }
@@ -959,11 +977,14 @@
 
   // ================= Looters =================
   const foes=[];
-  const FOE_SPOTS=[{fl:1,x:3.2,z:3.6},{fl:3,x:1.6,z:-1.2},{fl:5,x:2.6,z:3.2},{fl:7,x:2.2,z:-3.4}];
+  const FOE_SPOTS=[{fl:1,x:3.2,z:3.6},{fl:3,x:1.6,z:-1.2},{fl:5,x:2.6,z:3.2},{fl:7,x:2.2,z:-3.4},
+    {street:[13.5,0,-6.5]},{street:[24.0,0,-4.0]},{street:[18.5,0,-1.5]}];
   for(const d of FOE_SPOTS){
     const g=makePerson(0x4e4336,0x2c2c31,0x191512);
-    const p=L(d.x,d.z);p.y=d.fl*FH;g.position.copy(p);g.rotation.y=Math.random()*6.28;scene.add(g);
-    foes.push({g,home:p.clone(),hp:3,state:'idle',t:Math.random()*2,swing:0,hurt:0,down:0,fl:d.fl,walk:0});
+    const p=d.street?new V3(d.street[0],d.street[1],d.street[2]):L(d.x,d.z);
+    if(!d.street)p.y=d.fl*FH;
+    g.position.copy(p);g.rotation.y=Math.random()*6.28;scene.add(g);
+    foes.push({g,home:p.clone(),hp:3,state:'idle',t:Math.random()*2,swing:0,hurt:0,down:0,fl:d.fl||0,walk:0,fling:null});
   }
   function foeHit(f,fromX,fromZ){
     if(f.down)return;
@@ -1000,6 +1021,11 @@
       if(f.down>0){
         f.down=Math.min(1,f.down+dt*3.2);
         g.rotation.x=-Math.PI/2*f.down;
+        if(f.fling&&f.fling.t>0){
+          const nx=g.position.x+f.fling.vx*dt,nz=g.position.z+f.fling.vz*dt;
+          if(!blockedAt(nx,nz,g.position.y)){g.position.x=nx;g.position.z=nz;}
+          const k=Math.max(0,1-dt*3.2);f.fling.vx*=k;f.fling.vz*=k;f.fling.t-=dt;
+        }
         g.userData.arms[0].rotation.x=0.3;g.userData.arms[1].rotation.x=-0.3;
         continue;
       }
