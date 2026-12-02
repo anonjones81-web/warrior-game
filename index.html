@@ -83,7 +83,7 @@
   const wrap=$('wrap');
   const renderer=new THREE.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
   wrap.insertBefore(renderer.domElement,wrap.firstChild);
   const scene=new THREE.Scene();
@@ -94,7 +94,9 @@
   const sun=new THREE.DirectionalLight(0xfff4e0,1.0);
   sun.position.set(60,100,40);sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
-  const sc=sun.shadow.camera;sc.left=-90;sc.right=90;sc.top=90;sc.bottom=-90;sc.near=1;sc.far=260;
+  const sc=sun.shadow.camera;sc.left=-34;sc.right=34;sc.top=34;sc.bottom=-34;sc.near=1;sc.far=320;
+  sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.022;
+  sun.target=new THREE.Object3D();scene.add(sun.target);
   scene.add(sun);
   const V3=THREE.Vector3;
 
@@ -429,25 +431,57 @@
   { const q=lbox(-2.6,2.6,2.85,3.05,7.0,9.6,0);const cm=boxMesh(q[0],q[1],q[2],q[3],q[4],q[5],mBand,true);addCollider(q[0],q[1],q[2],q[3],q[4],q[5]);
     for(const sx of [-2.4,2.4]){const p=lbox(sx-0.08,sx+0.08,0,2.85,9.4,9.6,0);boxMesh(p[0],p[1],p[2],p[3],p[4],p[5],mPillar,true);} }
 
+  // woven cloth and grained leather, so the robe is not a flat colour
+  function clothTex(base,weave,scale){
+    const c=cvs(256,256),g=c.getContext('2d');
+    g.fillStyle=base;g.fillRect(0,0,256,256);
+    const im=g.getImageData(0,0,256,256),d=im.data;
+    for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+      const i=(y*256+x)*4;
+      const w=0;
+      const n=(Math.random()-0.5)*weave*2.4;
+      const slub=(Math.sin(x*0.013+y*0.021)+Math.cos(x*0.031-y*0.017))*weave*0.55;
+      d[i]=Math.max(0,Math.min(255,d[i]+w+n+slub));
+      d[i+1]=Math.max(0,Math.min(255,d[i+1]+w+n+slub));
+      d[i+2]=Math.max(0,Math.min(255,d[i+2]+w+n+slub));
+    }
+    g.putImageData(im,0,0);
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(scale,scale);
+    t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return t;
+  }
+  function roughTex(mid,spread,scale){
+    const c=cvs(128,128),g=c.getContext('2d');
+    const im=g.createImageData(128,128),d=im.data;
+    for(let i=0;i<128*128;i++){
+      const v=Math.max(0,Math.min(255,mid+(Math.random()-0.5)*spread+Math.sin(i*0.021)*spread*0.3));
+      d[i*4]=d[i*4+1]=d[i*4+2]=v;d[i*4+3]=255;
+    }
+    g.putImageData(im,0,0);
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(scale,scale);return t;
+  }
+  const texRobe=clothTex('#121a3c',4,9),texRobe2=clothTex('#1d2a55',4,9),
+        texLeather=clothTex('#3a2c21',7,7),texLinen=clothTex('#2a3358',5,10),
+        rghCloth=roughTex(205,26,9),rghLeather=roughTex(170,34,7);
+
   // ================= Warrior (original character, built in code) =================
   const warrior=new THREE.Group();
   const body=new THREE.Group();warrior.add(body);
   const M=(c,r,m)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
-  const suit=M(0x121a3c,0.75,0.08),      // robe
-        suit2=M(0x1d2a55,0.72,0.10),      // under-layer
-        skin=M(0x0a0d1a,0.95,0),          // whatever is inside the hood, kept dark
-        leather=M(0x3a2c21,0.85,0.05),    // bracers, belt, boots
-        steel=M(0x8e97a6,0.35,0.85),      // buckles and blade
-        linen=M(0x2a3358,0.9,0),
+  const suit=new THREE.MeshStandardMaterial({map:texRobe,roughness:0.92,metalness:0.0}),
+        suit2=new THREE.MeshStandardMaterial({map:texRobe2,roughness:0.9,metalness:0.0}),
+        skin=M(0x0a0d1a,0.95,0),
+        leather=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.88,metalness:0.04}),
+        steel=M(0x8e97a6,0.32,0.9),
+        linen=new THREE.MeshStandardMaterial({map:texLinen,roughness:0.95,metalness:0.0}),
         gold=M(0x8e97a6,0.35,0.85),
         white=new THREE.MeshBasicMaterial({color:0xcfd8e6});
   function mesh(g,m,x,y,z,sx,sy,sz){const o=new THREE.Mesh(g,m);o.position.set(x||0,y||0,z||0);if(sx!==undefined)o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;return o;}
   // tapered limb segment hanging downwards from its own origin
-  function seg(rt,rb,len,m,flat){const g=new THREE.CylinderGeometry(rt,rb,len,16,1,false);g.translate(0,-len/2,0);const o=mesh(g,m);if(flat)o.scale.z=flat;return o;}
-  const ball=(r,m,x,y,z,sx,sy,sz)=>mesh(new THREE.SphereGeometry(r,18,14),m,x,y,z,sx,sy,sz);
+  function seg(rt,rb,len,m,flat){const g=new THREE.CylinderGeometry(rt,rb,len,24,1,false);g.translate(0,-len/2,0);const o=mesh(g,m);if(flat)o.scale.z=flat;return o;}
+  const ball=(r,m,x,y,z,sx,sy,sz)=>mesh(new THREE.SphereGeometry(r,28,20),m,x,y,z,sx,sy,sz);
   // smooth body shape from a radius profile, revolved
   function lathe(pts,m,zsq){const v=pts.map(p=>new THREE.Vector2(p[0],p[1]));
-    const o=mesh(new THREE.LatheGeometry(v,24),m);if(zsq)o.scale.z=zsq;o.geometry.computeVertexNormals();return o;}
+    const o=mesh(new THREE.LatheGeometry(v,40),m);if(zsq)o.scale.z=zsq;o.geometry.computeVertexNormals();return o;}
 
   const HIP=0.94, SHO=1.52;
   // --- torso (counter-rotates when running) ---
@@ -465,11 +499,15 @@
   // robe skirt: panels hanging from the belt, free to swing
   const skirt=new THREE.Group();skirt.position.y=-0.02;torso.add(skirt);
   const panels=[];
-  for(let i=0;i<8;i++){
-    const a=i/8*Math.PI*2,r=0.138;
+  for(let i=0;i<10;i++){
+    const a=i/10*Math.PI*2,r=0.138;
+    const len=0.50+((i*37)%7)*0.012;            // uneven hem, as cloth hangs
+    const wid=0.108+((i*23)%5)*0.006;
     const p=new THREE.Group();p.position.set(Math.sin(a)*r,0,Math.cos(a)*r*0.72);p.rotation.y=a;
-    const m=mesh(new THREE.BoxGeometry(0.125,0.52,0.028),suit,0,-0.26,0);
-    m.castShadow=true;p.add(m);skirt.add(p);panels.push({p,a});
+    const m=mesh(new THREE.BoxGeometry(wid,len,0.024),suit,0,-len/2,0);
+    m.castShadow=true;m.receiveShadow=true;p.add(m);
+    const m2=mesh(new THREE.BoxGeometry(wid*0.92,0.03,0.026),suit2,0,-len,0.001);p.add(m2);  // hem band
+    skirt.add(p);panels.push({p,a});
   }
   { const st=mesh(new THREE.BoxGeometry(0.040,0.60,0.020),leather,-0.030,0.26,0.104);st.rotation.z=-0.42;torso.add(st); }
   { const st=mesh(new THREE.BoxGeometry(0.036,0.56,0.020),leather,0.020,0.26,-0.096);st.rotation.z=0.38;torso.add(st); }
@@ -509,8 +547,15 @@
     for(const yy of [-0.10,-0.185]){const st=mesh(new THREE.TorusGeometry(0.054,0.0075,6,14),linen,0,yy,0);st.rotation.x=Math.PI/2;el.add(st);}
     { const bl=mesh(new THREE.BoxGeometry(0.014,0.012,0.175),steel,0,-0.215,0.055);el.add(bl); } // blade housed along the wrist
     const hand=new THREE.Group();hand.position.y=-0.265;el.add(hand);
-    hand.add(ball(0.042,suit,0,-0.032,0.004,0.72,1.30,1.05));               // palm and fingers
-    hand.add(ball(0.021,suit,sx*0.030,-0.026,0.010,0.85,1.0,1.0));          // thumb
+    hand.add(ball(0.036,leather,0,-0.028,0.004,0.80,1.05,1.0));             // palm, gloved
+    for(let i=0;i<4;i++){
+      const f=mesh(new THREE.CylinderGeometry(0.0105,0.0092,0.072,8),leather,
+        (-0.0255+i*0.017)*1.0,-0.072,0.004);
+      f.rotation.x=0.12+i*0.02;hand.add(f);
+      hand.add(ball(0.0098,leather,(-0.0255+i*0.017),-0.106,0.006));
+    }
+    { const th=mesh(new THREE.CylinderGeometry(0.0125,0.011,0.058,8),leather,sx*0.034,-0.040,0.012);
+      th.rotation.z=sx*0.85;hand.add(th); }
     return {g,el,hand};
   }
   const AL=makeArm(-1),AR=makeArm(1);
@@ -1568,6 +1613,8 @@
     // at arm's length he fills the screen and you cannot see the room
     warrior.visible=!P.car&&!P.heli&&camD>0.95;
     skyDome.position.copy(camera.position);
+    sun.target.position.set(P.pos.x,P.pos.y,P.pos.z);sun.target.updateMatrixWorld();
+    sun.position.set(P.pos.x+60,P.pos.y+100,P.pos.z+40);
   }
 
   // move in small substeps so stairs and walls behave the same at any frame rate
