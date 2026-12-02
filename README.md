@@ -35,22 +35,20 @@ Every building in the city is enterable, with floors, staircases and a roof.
 
 | File | What it is |
 | --- | --- |
-| `index.html` | The entire game — markup, styles and code in one file |
-| `GLTFLoader.js` | Three.js model loader, copied from the Three.js examples |
-| `Soldier.glb.txt` | The player character model, base64-encoded |
+| `index.html` | The entire game — markup, styles, code and the character, in one file |
 
-Three.js r128 is loaded from a CDN at runtime.
+Three.js r128 is loaded from a CDN at runtime. Nothing else is fetched.
 
-`Soldier.glb.txt` is base64 rather than a binary `.glb` because the host the game was
-first published on would not serve `.glb` files. The page decodes it at load time.
+## Assets and licensing
 
-## Licensing — read before any commercial use
+There are no third-party art assets. The Warrior, the civilians, the city, the
+textures and every animation are generated in code in `index.html`. No model files,
+no texture files, no sound files, nothing downloaded from an asset library.
 
-The character model is the Soldier model that ships with the Three.js examples, which
-originates from Adobe Mixamo. Its licence has not been checked for commercial
-distribution. Before this game is sold or released commercially, either confirm the
-terms or replace the model with a properly licensed character that has its own climb,
-jump, carry and fly animations.
+That is deliberate: it means there is no third-party asset licence attached to
+anything you can see on screen, and nothing to clear before a commercial release.
+
+Three.js itself is MIT licensed and is loaded from a CDN rather than bundled here.
 
 ## Status
 
