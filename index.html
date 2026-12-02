@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 18: camera follows you</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 19: straight stairs</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn
@@ -392,13 +392,22 @@
   }
   const lobby=new THREE.Mesh(new THREE.PlaneGeometry(13.2,13.2),new THREE.MeshLambertMaterial({color:0x8a8780}));
   lobby.rotation.x=-Math.PI/2;lobby.position.set(BC.x,0.03,BC.z);lobby.receiveShadow=true;scene.add(lobby);
-  // stairs (dog-leg, 12 steps per floor)
+  // stairs: one straight flight per floor, all running the same way, so there is
+  // never a turn to work out half way up and never a low beam overhead
   for(let k=0;k<FLOORS-1;k++){
     const b=k*FH;
-    for(let i=0;i<6;i++){const t=b+0.3*(i+1);lsolid(-6.6,-5.1,t-0.3,t,-0.5*(i+1),-0.5*i,mStep,0,false);}
-    lsolid(-6.6,-3.4,b+1.5,b+1.8,-5,-3,mStep,0,false);
-    for(let j=0;j<6;j++){const t=b+1.8+0.3*(j+1);lsolid(-5.1,-3.4,t-0.3,t,-3+0.5*j,-3+0.5*(j+1),mStep,0,false);}
+    for(let i=0;i<12;i++){
+      const t=b+0.3*(i+1);
+      const za=-0.42*(i+1), zb=-0.42*i;
+      lsolid(-6.6,-3.4,t-0.3,t,za,zb,mStep,0,false);
+      // handrails are scenery only — a solid one walls you in at the top
+      for(const rx of [-6.5,-3.5]){
+        const q=lbox(rx-0.045,rx+0.045,t+0.5,t+0.9,za,zb,0);
+        boxMesh(q[0],q[1],q[2],q[3],q[4],q[5],mBand,false);
+      }
+    }
   }
+
   // trapped person's room: floor 3 (UK numbering), north-east corner
   const RL=3*FH;
   lsolid(3.0,6.6,RL,RL+3.3,-3.1,-2.9,mWall);
@@ -935,7 +944,7 @@
     const inside=Math.abs(dx)<6.4&&Math.abs(dz)<6.4&&P.pos.y<FLOORS*FH-0.2;
     mission.inside=inside;
     if(inside&&!mission.cpInside){}
-    if(inside&&!mission.insideOnce){mission.insideOnce=true;saveCP('inside the building');setTimeout(()=>toast('Stairs are in the back-left corner. Go up the first flight, turn right at the landing, then up the second flight.',6000),1900);}
+    if(inside&&!mission.insideOnce){mission.insideOnce=true;saveCP('inside the building');setTimeout(()=>toast('Stairs are in the back-left corner — one straight flight per floor. At the top, step out onto the floor and walk round to the foot of the next one — the arrow shows you where.',6000),1900);}
     if(inside&&P.pos.y>=3*FH-0.3)mission.floor3=true;
     if(inside&&P.pos.y>=3*FH-0.3&&P.pos.y<4*FH-0.4&&dx>3.1&&dz<-3.1)mission.room=true;
     // delivery
@@ -976,7 +985,7 @@
       else if(cur===1){tgt=new V3(BC.x,1.8,BC.z+7);label='Entrance';}
       else if(cur===2||cur===3){
         const lvl=Math.floor((P.pos.y+0.3)/FH);
-        if(mission.inside&&lvl<3&&!P.climbing){tgt=new V3(BC.x-5.85,lvl*FH+1.2,BC.z+1.2);label='Stairs up (to the 3rd floor)';}
+        if(mission.inside&&lvl<3&&!P.climbing){tgt=new V3(BC.x-5.0,lvl*FH+1.2,BC.z-0.3);label='Stairs up (to the 3rd floor)';}
         else{tgt=new V3(BC.x+4.8,RL+1.8,BC.z-4.8);label='Trapped person (3rd floor)';}
       }
       else if(cur===4){
