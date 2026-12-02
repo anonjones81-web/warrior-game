@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 19: straight stairs</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 20: never stuck</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn
@@ -400,6 +400,8 @@
       const t=b+0.3*(i+1);
       const za=-0.42*(i+1), zb=-0.42*i;
       lsolid(-6.6,-3.4,t-0.3,t,za,zb,mStep,0,false);
+      // only the ground-floor flight has a void beneath it; above, the flight below fills it
+      if(k===0&&t-0.3>0.01)lsolid(-6.6,-3.4,0,t-0.3,za,zb,mWall,0,false);
       // handrails are scenery only — a solid one walls you in at the top
       for(const rx of [-6.5,-3.5]){
         const q=lbox(rx-0.045,rx+0.045,t+0.5,t+0.9,za,zb,0);
@@ -618,13 +620,13 @@
 
   // ================= Player =================
   const P={pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0};
-  const R=0.4,H=1.9;
+  const R=0.4,H=1.9,STEP=0.42;
   let camYaw=0,camPitch=0.35;
   const keys={};
   const ov=(c,c0)=>c.alive&&true;
   function overlapXZ(c,x,z){return x>c.x0-R&&x<c.x1+R&&z>c.z0-R&&z<c.z1+R;}
-  function groundAt(x,z,feet){let g=0;const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(c.y1<=feet+0.35&&c.y1>g&&overlapXZ(c,x,z))g=c.y1;}return g;}
-  function blockedAt(x,z,feet){const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(feet+0.35<c.y1&&feet+H>c.y0&&overlapXZ(c,x,z))return true;}return false;}
+  function groundAt(x,z,feet){let g=0;const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(c.y1<=feet+STEP&&c.y1>g&&overlapXZ(c,x,z))g=c.y1;}return g;}
+  function blockedAt(x,z,feet){const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(feet+STEP<c.y1&&feet+H>c.y0&&overlapXZ(c,x,z))return true;}return false;}
   function pointIn(x,y,z){const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(c.alive&&x>=c.x0&&x<=c.x1&&y>=c.y0&&y<=c.y1&&z>=c.z0&&z<=c.z1)return c;}return null;}
   const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
   function findWall(){
@@ -641,6 +643,32 @@
       const h=Math.hypot(dx,dz);const dot=h>0.01?(dx*fx+dz*fz)/h:1;if(d>1.0&&dot<0.2)continue;
       if(d<bd){bd=d;best=c;}}
     return best;
+  }
+  let freeCount=0;
+  function spotFree(x,y,z){return !blockedAt(x,z,y)&&!pointIn(x,y+0.9,z)&&!pointIn(x,y+0.2,z);}
+  // nothing in this game is worth being trapped by: find the nearest clear ground and stand him there
+  function freeHim(){
+    const y0=P.pos.y;
+    for(const r of [0.7,1.1,1.6,2.3,3.2]){
+      let best=null,bd=1e9;
+      for(let i=0;i<16;i++){
+        const a=i*Math.PI/8,x=P.pos.x+Math.cos(a)*r,z=P.pos.z+Math.sin(a)*r;
+        const g=groundAt(x,z,y0+0.6);
+        if(Math.abs(g-y0)>2.4)continue;
+        if(!spotFree(x,g,z))continue;
+        const mx=(P.pos.x+x)/2,mz=(P.pos.z+z)/2;
+        if(blockedAt(mx,mz,Math.max(y0,g)))continue;      // do not step through a wall
+        const d=Math.abs(g-y0);
+        if(d<bd){bd=d;best=[x,g,z];}
+      }
+      if(best){P.pos.set(best[0],best[1],best[2]);P.vy=0;P.stuckT=0;
+        toast('You were caught on the scenery — moved you clear. Press R any time to go back to the last checkpoint.',3000);return true;}
+    }
+    for(let up=0.6;up<=3.2;up+=0.6){
+      if(!blockedAt(P.pos.x,P.pos.z,P.pos.y+up)){P.pos.y+=up;P.vy=0;P.stuckT=0;
+        toast('You were caught on the scenery — moved you clear.',2600);return true;}
+    }
+    return false;
   }
   function breakIt(c){c.alive=false;if(c.mesh)scene.remove(c.mesh);burst(c);if(c.door)toast('You broke down the door!',2200);}
 
@@ -790,9 +818,37 @@
       dy=Math.atan2(Math.sin(dy),Math.cos(dy));
       camYaw+=dy*Math.min(1,dt*2.6);
     }
-    const nx=P.pos.x+vx*dt,nz=P.pos.z+vz*dt;
+    const nx=P.pos.x+vx*dt,nz=P.pos.z+vz*dt,ox=P.pos.x,oz=P.pos.z;
     if(!blockedAt(nx,P.pos.z,P.pos.y))P.pos.x=nx;
     if(!blockedAt(P.pos.x,nz,P.pos.y))P.pos.z=nz;
+    const want=Math.hypot(vx,vz)*dt;
+    let moved=Math.hypot(P.pos.x-ox,P.pos.z-oz);
+    // slide assist: a corner or a tread edge should deflect him, not stop him dead
+    if(len>0&&want>1e-4&&moved<want*0.35&&!P.climbing){
+      const ang=Math.atan2(vx,vz);
+      for(const off of [0.45,-0.45,0.85,-0.85,1.3,-1.3]){
+        const a=ang+off,tx=P.pos.x+Math.sin(a)*want,tz=P.pos.z+Math.cos(a)*want;
+        if(!blockedAt(tx,tz,P.pos.y)){P.pos.x=tx;P.pos.z=tz;break;}
+      }
+      moved=Math.hypot(P.pos.x-ox,P.pos.z-oz);
+    }
+    // walking into a wall is not being stuck; being unable to go anywhere is.
+    if(len>0&&!P.climbing&&moved<want*0.12){
+      let open=0;
+      if(!pointIn(P.pos.x,P.pos.y+0.9,P.pos.z)){
+        for(let i=0;i<8;i++){const a=i*Math.PI/4;
+          if(!blockedAt(P.pos.x+Math.sin(a)*0.9,P.pos.z+Math.cos(a)*0.9,P.pos.y)){open++;break;}}
+      }
+      P.stuckT=open?0:(P.stuckT||0)+dt;
+    }else P.stuckT=0;
+    if(P.stuckT>1.1){
+      freeCount++;
+      if(!freeHim()){                      // nowhere clear nearby: fall back to the checkpoint
+        respawn();
+        toast('You were trapped in the scenery — back at the last checkpoint.',3000);
+      }
+      P.stuckT=0;
+    }
     P.speed=Math.hypot(vx,vz);
     if(playing&&keys.Space&&P.onGround){P.vy=9;P.onGround=false;}
     P.flying=!!flyKey;
@@ -1046,7 +1102,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
