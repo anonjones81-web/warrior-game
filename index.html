@@ -39,7 +39,7 @@
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>\n    G fires the rope &nbsp; V recentres the view &nbsp; Left click or Q to strike &nbsp; Right click or X to shoot &nbsp; Z reload<br>
-    E by a car to drive it &nbsp; E by the helicopter to fly it &nbsp; E by the dragon to ride it (Shift up, Space down)
+    E by a car to drive it &nbsp; E by the helicopter, the dragon, the hoverboard, the balloon or the hang glider to fly it
   </div>
   <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Rounds: <span id="ammo">12 / 12</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
@@ -710,7 +710,7 @@
   function fmt(t){t=Math.max(0,Math.floor(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 
   // ================= Player =================
-  const P={car:null,heli:null,dragon:null,rope:null,ropeLen:0,gv:new THREE.Vector3(),pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
+  const P={car:null,heli:null,dragon:null,flyer:null,rope:null,ropeLen:0,gv:new THREE.Vector3(),pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
            hp:100,inv:0,atkT:0,atkCd:0,combo:0,hitDone:false,stuckT:0,land:0,landT:0,spaceT:0,
            ammo:12,shotCd:0,reloading:0,aimT:0,
            duck:false,dodgeT:0,dodgeX:0,dodgeZ:0,flipT:0,tapKey:'',tapT:0};
@@ -843,10 +843,12 @@
     return bd<2.6?best:null;
   }
   function interact(){
+    if(P.flyer){leaveFlyer();return;}
     if(P.dragon){dismountDragon();return;}
     if(P.heli){exitHeli();return;}
     if(P.car){exitCar();return;}
     const px=P.pos.x,pz=P.pos.z,py=P.pos.y;
+    { const fl=nearestFlyer();if(fl&&P.onGround){boardFlyer(fl);return;} }
     { const dr=nearestDragon();if(dr&&P.onGround){mountDragon(dr);return;} }
     { const pl=nearestHeli();if(pl&&P.onGround){enterHeli(pl);return;} }
     { const c=nearestCar();if(c&&P.onGround){enterCar(c);return;} }
@@ -1135,6 +1137,149 @@
   }
   { const T=TRACK,N=T.pts.length,a=T.pts[N-4],b=T.pts[N-3];
     makeF1(a.x,a.z,Math.atan2(b.x-a.x,b.z-a.z)); }
+
+  // ================= Other things to fly =================
+  // one flight model, three machines, each with its own numbers
+  const flyers=[];
+  function addFlyer(g,opt){
+    const col=addCollider(g.position.x-opt.hw,g.position.x+opt.hw,g.position.y,g.position.y+opt.hh,
+                          g.position.z-opt.hl,g.position.z+opt.hl);
+    const f=Object.assign({g,col,heading:g.rotation.y,pitch:0,roll:0,y:g.position.y,vy:0,vx:0,vz:0,
+                           airborne:false,spin:0},opt);
+    flyers.push(f);return f;
+  }
+  function makeHoverboard(x,y,z,hd){
+    const g=new THREE.Group();
+    const deck=M(0x20242c,0.4,0.6),glow=new THREE.MeshBasicMaterial({color:0x5fd0ff}),
+          trimM=M(0xb9c2d0,0.3,0.8);
+    g.add(mesh(new THREE.BoxGeometry(0.62,0.09,2.05),deck,0,0.30,0));
+    g.add(mesh(new THREE.BoxGeometry(0.50,0.03,1.9),trimM,0,0.355,0));
+    for(const sz of [0.72,-0.72]){
+      g.add(mesh(new THREE.CylinderGeometry(0.19,0.22,0.12,16),trimM,0,0.21,sz));
+      const r=mesh(new THREE.TorusGeometry(0.20,0.035,8,20),glow,0,0.17,sz);r.rotation.x=Math.PI/2;g.add(r);
+    }
+    g.add(mesh(new THREE.ConeGeometry(0.28,0.5,4),deck,0,0.30,1.2).rotateX(Math.PI/2));
+    g.position.set(x,y,z);g.rotation.y=hd;scene.add(g);
+    return addFlyer(g,{kind:'hoverboard',label:'the hoverboard',hw:0.5,hh:0.5,hl:1.2,
+      climb:7,sink:7,speed:26,turn:1.7,hover:true,ceiling:140,saddle:new V3(0,0.40,-0.05),ride:'stand'});
+  }
+  function makeBalloon(x,y,z,hd){
+    const g=new THREE.Group();
+    const silk=M(0xc8442f,0.85,0),silk2=M(0xe8e2d2,0.85,0),wick=M(0x6b5433,0.9,0),rope=M(0x4a4132,0.95,0);
+    for(let i=0;i<8;i++){
+      const m=mesh(new THREE.SphereGeometry(3.1,16,14,i*Math.PI/4,Math.PI/4,0,Math.PI*0.78),
+        i%2?silk:silk2,0,6.2,0);g.add(m);
+    }
+    g.add(mesh(new THREE.CylinderGeometry(0.9,1.5,1.2,14),silk,0,3.3,0));
+    g.add(mesh(new THREE.BoxGeometry(1.7,1.15,1.7),wick,0,0.75,0));
+    g.add(mesh(new THREE.BoxGeometry(1.45,0.06,1.45),wick,0,1.34,0));
+    for(const sx of [-1,1])for(const sz of [-1,1])
+      g.add(mesh(new THREE.CylinderGeometry(0.035,0.035,1.9,6),rope,sx*0.72,2.3,sz*0.72));
+    g.position.set(x,y,z);g.rotation.y=hd;scene.add(g);
+    return addFlyer(g,{kind:'balloon',label:'the balloon',hw:1.6,hh:9.0,hl:1.6,
+      climb:4.5,sink:4.5,speed:8,turn:0.55,hover:true,ceiling:300,saddle:new V3(0,1.35,0),ride:'stand'});
+  }
+  function makeGlider(x,y,z,hd){
+    const g=new THREE.Group();
+    const sail=new THREE.MeshStandardMaterial({color:0xe4b23c,roughness:0.9,side:THREE.DoubleSide});
+    const sail2=new THREE.MeshStandardMaterial({color:0xc2512f,roughness:0.9,side:THREE.DoubleSide});
+    const tube=M(0xa9b0bb,0.35,0.7);
+    for(const sx of [-1,1]){
+      const sh=new THREE.Shape();sh.moveTo(0,0.4);sh.lineTo(sx*4.6,-1.5);sh.lineTo(sx*0.9,-2.3);sh.lineTo(0,-1.1);
+      const m=new THREE.Mesh(new THREE.ShapeGeometry(sh,10),sx>0?sail:sail2);
+      m.rotation.x=-Math.PI/2;m.position.y=2.3;m.castShadow=true;g.add(m);
+      g.add(mesh(new THREE.CylinderGeometry(0.055,0.04,4.9,8),tube,sx*2.3,2.3,-0.55).rotateZ(Math.PI/2).rotateX(0.22));
+    }
+    g.add(mesh(new THREE.CylinderGeometry(0.06,0.05,5.0,8),tube,0,2.3,-0.9).rotateX(Math.PI/2));
+    g.add(mesh(new THREE.BoxGeometry(1.3,0.05,0.12),tube,0,1.45,-0.3));
+    for(const sx of [-1,1])g.add(mesh(new THREE.CylinderGeometry(0.03,0.03,1.0,6),tube,sx*0.62,1.9,-0.3));
+    g.position.set(x,y,z);g.rotation.y=hd;scene.add(g);
+    return addFlyer(g,{kind:'glider',label:'the hang glider',hw:1.2,hh:2.6,hl:2.6,
+      climb:0,sink:0,speed:27,turn:0.85,hover:false,ceiling:300,saddle:new V3(0,1.25,-0.25),ride:'hang'});
+  }
+  makeHoverboard(6.5,0,18,Math.PI);
+  makeBalloon(-118,0,-96,0);
+  makeGlider(BC.x,FLOORS*FH+0.4,BC.z+9.2,0);   // poised off the roof edge, ready to launch     // on the roof, ready to launch
+
+  function nearestFlyer(){
+    let best=null,bd=7.0;
+    for(const f of flyers){const d=Math.hypot(f.g.position.x-P.pos.x,f.g.position.z-P.pos.z);
+      if(d<bd&&Math.abs(P.pos.y-f.g.position.y)<3.5){bd=d;best=f;}}
+    return best;
+  }
+  function flyerBlocked(f,x,y,z,hd){
+    const cs=Math.cos(hd),sn=Math.sin(hd);
+    for(const q of [[0,f.hl],[0,-f.hl],[f.hw,0],[-f.hw,0],[0,0]]){
+      const px=x+q[0]*cs+q[1]*sn, pz=z-q[0]*sn+q[1]*cs;
+      const L=near(px,pz);
+      for(let i=0;i<L.length;i++){const c=L[i];
+        if(!c.alive||c===f.col)continue;
+        if(px>c.x0&&px<c.x1&&pz>c.z0&&pz<c.z1&&y+f.hh>c.y0&&y+2.0<c.y1)return true;}   // low kerbs and parapets are not obstacles to a flying machine
+    }
+    return false;
+  }
+  function boardFlyer(f){
+    P.flyer=f;f.col.alive=false;P.vy=0;P.flying=false;P.climbing=false;
+    if(!f.hover){                                    // a glider needs a run-up, so take one
+      f.vx=Math.sin(f.heading)*13;f.vz=Math.cos(f.heading)*13;f.vy=0.6;f.pitch=-0.12;
+    }
+    const how=f.hover?'Shift to rise, Space to come down':'point the nose down with up and down to keep your speed up';
+    toast('On '+f.label+'. '+how+', up and down to tilt, left and right to turn. E to get off once you are down.',5600);
+  }
+  function placeFlyerCollider(f){
+    const x=f.g.position.x,z=f.g.position.z,y=f.y;
+    f.col.x0=x-f.hw;f.col.x1=x+f.hw;f.col.z0=z-f.hl;f.col.z1=z+f.hl;f.col.y0=y;f.col.y1=y+f.hh;
+    f.col.alive=true;gridAdd(f.col);
+  }
+  function leaveFlyer(){
+    const f=P.flyer;if(!f)return;
+    if(f.airborne){toast('Get it on the ground first.',1800);return;}
+    const hd=f.heading,cs=Math.cos(hd),sn=Math.sin(hd);
+    let spot=null;
+    for(const off of [[2.6,0],[-2.6,0],[0,3.4],[0,-3.4]]){
+      const x=f.g.position.x+off[0]*cs+off[1]*sn, z=f.g.position.z-off[0]*sn+off[1]*cs;
+      const gy=groundAt(x,z,f.y+0.6);
+      if(Math.abs(gy-f.y)<1.4&&!blockedAt(x,z,gy)){spot=[x,gy,z];break;}
+    }
+    if(!spot)spot=[f.g.position.x+2.6*cs,f.y,f.g.position.z-2.6*sn];
+    P.pos.set(spot[0],spot[1],spot[2]);P.vy=0;
+    f.vx=f.vz=f.vy=0;placeFlyerCollider(f);
+    P.flyer=null;
+  }
+  function updateFlyer(dt){
+    const f=P.flyer;if(!f)return;
+    const up=(keys.ArrowUp||keys.KeyW)?1:0, dn=(keys.ArrowDown||keys.KeyS)?1:0;
+    const lf=(keys.ArrowLeft||keys.KeyA)?1:0, rt=(keys.ArrowRight||keys.KeyD)?1:0;
+    const rise=(keys.ShiftLeft||keys.ShiftRight)?1:0, drop=keys.Space?1:0;
+    f.pitch+=((dn-up)*0.45-f.pitch)*dt*2.6;
+    f.roll+=((rt-lf)*0.42-f.roll)*dt*2.5;
+    f.heading-=(rt-lf)*dt*f.turn;
+    let vyT;
+    if(f.hover){
+      vyT=(rise?f.climb:0)-(drop?f.sink:0)-(rise||drop?0:0.6);
+    }else{
+      // a glider trades height for speed: nose down to go faster, level out to sink slowly
+      const fast=Math.hypot(f.vx,f.vz);
+      vyT=-3.0+Math.sin(-f.pitch)*18-Math.max(0,(12-fast))*0.35;
+    }
+    f.vy+=(vyT-f.vy)*dt*2.2;
+    const push=f.hover? -f.pitch*f.speed*2.2 : f.speed*(0.55+Math.max(0,-f.pitch)*1.3);
+    const tvx=Math.sin(f.heading)*push,tvz=Math.cos(f.heading)*push;
+    f.vx+=(tvx-f.vx)*dt*(f.hover?1.6:0.9);f.vz+=(tvz-f.vz)*dt*(f.hover?1.6:0.9);
+    let nx=f.g.position.x+f.vx*dt, nz=f.g.position.z+f.vz*dt, ny=f.y+f.vy*dt;
+    nx=Math.max(-238,Math.min(238,nx));nz=Math.max(-238,Math.min(238,nz));
+    const gy=groundAt(nx,nz,ny+0.8);
+    if(ny<=gy){ny=gy;f.vy=0;f.airborne=false;
+      f.vx*=Math.max(0,1-dt*(f.hover?2.5:1.1));f.vz*=Math.max(0,1-dt*(f.hover?2.5:1.1));
+      f.pitch*=0.86;f.roll*=0.86;}
+    else f.airborne=true;
+    if(ny>f.ceiling){ny=f.ceiling;f.vy=Math.min(0,f.vy);}
+    if(flyerBlocked(f,nx,ny,nz,f.heading)){nx=f.g.position.x;nz=f.g.position.z;f.vx*=-0.1;f.vz*=-0.1;
+      if(Math.hypot(f.vx,f.vz)>12)shake=Math.max(shake,0.3);}
+    f.g.position.set(nx,ny,nz);f.y=ny;
+    f.g.rotation.set(f.pitch*(f.hover?0.5:0.8),f.heading,-f.roll*(f.kind==='balloon'?0.15:0.9));
+    P.pos.set(nx,ny,nz);P.onGround=!f.airborne;P.vy=0;P.speed=Math.hypot(f.vx,f.vz);P.face=f.heading;
+  }
 
   // ================= Grappling line =================
   const ropeMat=new THREE.MeshBasicMaterial({color:0xe8ecf2});
@@ -1703,6 +1848,7 @@
   }
   function updatePlayer(dt){
     lookIdle+=dt;
+    if(P.flyer){updateFlyer(dt);return {moving:false,sprint:false};}
     if(P.dragon){updateDragon(dt);return {moving:false,sprint:false};}
     if(P.heli){updateHeli(dt);return {moving:false,sprint:false};}
     if(P.car){updateCar(dt);return {moving:false,sprint:false};}
@@ -1851,6 +1997,11 @@
       const d=P.dragon,sv=d.saddle.clone().applyEuler(d.g.rotation).add(d.g.position);
       warrior.position.copy(sv);warrior.rotation.y=d.heading;
       body.rotation.x=0.18+d.pitch*0.4;
+    }else if(P.flyer){
+      const f=P.flyer,sv=f.saddle.clone().applyEuler(f.g.rotation).add(f.g.position);
+      warrior.position.copy(sv);warrior.rotation.y=f.heading;
+      body.rotation.x=(f.ride==='hang'?1.35:0.08)+f.pitch*0.3;
+      body.rotation.z=-f.roll*0.4;
     }else warrior.position.copy(P.pos);
     let d=P.face-warrior.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));
     warrior.rotation.y+=d*Math.min(1,dt*(P.climbing?30:17));
@@ -2028,7 +2179,7 @@
     $('timer').textContent=fmt(mission.t);
     $('timer').style.visibility=(mission.phase==='active'||mission.phase==='failed'||mission.phase==='complete')?'visible':'hidden';
     $('obj').style.display=(mission.phase==='active'||mission.phase==='failed')?'block':'none';
-    stEl.textContent=(P.car&&P.car.name==='f1')?('Racing · '+Math.round(P.car.speed*3.6)+' km/h'+(TRACK.lap?' · lap '+TRACK.lap+' '+TRACK.lapT.toFixed(1)+'s'+(TRACK.best?' · best '+TRACK.best.toFixed(1)+'s':''):'')):P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
+    stEl.textContent=P.flyer?(P.flyer.airborne?'Flying '+P.flyer.label:P.flyer.label[0].toUpperCase()+P.flyer.label.slice(1)+' on the ground'):(P.car&&P.car.name==='f1')?('Racing · '+Math.round(P.car.speed*3.6)+' km/h'+(TRACK.lap?' · lap '+TRACK.lap+' '+TRACK.lapT.toFixed(1)+'s'+(TRACK.best?' · best '+TRACK.best.toFixed(1)+'s':''):'')):P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
     spEl.textContent=P.speed.toFixed(1)+' m/s';htEl.textContent=P.pos.y.toFixed(1);
     flEl.textContent=mission.inside?(ORD[Math.max(0,Math.min(11,Math.floor((P.pos.y+0.3)/FH)))]):'–';
     itEl.textContent=(mission.hasExt?'\u{1F9EF} Extinguisher ':'')+(mission.carrying?'\u{1F9D1} Carrying '+mission.nCar:'')+(mission.nDel?' · Rescued '+mission.nDel+'/5':'');
@@ -2037,7 +2188,9 @@
     if(mission.phase==='active'){
       const br=findBreakable();
       if(!mission.hasExt&&Math.hypot(P.pos.x-extPos.x,P.pos.z-extPos.z)<2.4&&P.pos.y<1.5)pr='[E] Pick up fire extinguisher';
-      else if(P.dragon)pr='[E] Get down from the dragon';
+      else if(P.flyer)pr='[E] Get off '+P.flyer.label;
+    else if(nearestFlyer()&&P.onGround&&!P.car&&!P.heli&&!P.dragon)pr='[E] Get on '+nearestFlyer().label;
+    else if(P.dragon)pr='[E] Get down from the dragon';
     else if(nearestDragon()&&P.onGround&&!P.heli&&!P.car)pr='[E] Climb onto the dragon';
     else if(P.heli)pr='[E] Get out of the helicopter';
     else if(nearestHeli()&&P.onGround&&!P.car)pr='[E] Get in the helicopter';
@@ -2095,9 +2248,9 @@
   function updateCamera(){
     if(freezeCam)return;
     if((P.car||P.heli||P.dragon)&&lookIdle>0.3){camRecentreRate=0.055;recentreCam(false);}
-    const tx=P.pos.x,ty=P.pos.y+(P.dragon?4.0:P.heli?2.2:P.car?2.1:1.6),tz=P.pos.z;
+    const tx=P.pos.x,ty=P.pos.y+(P.flyer?(P.flyer.kind==='balloon'?5.0:2.0):P.dragon?4.0:P.heli?2.2:P.car?2.1:1.6),tz=P.pos.z;
     const ux=Math.sin(camYaw)*Math.cos(camPitch),uy=Math.sin(camPitch),uz=Math.cos(camYaw)*Math.cos(camPitch);
-    const DMAX=P.dragon?15:P.heli?13:P.car?8.5:5;
+    const DMAX=P.flyer?(P.flyer.kind==='balloon'?17:11):P.dragon?15:P.heli?13:P.car?8.5:5;
     let d=DMAX;
     for(let dd=0.55;dd<=DMAX;dd+=0.14){
       if(camBlocked(tx+ux*dd,ty+uy*dd,tz+uz*dd)){d=dd-0.14;break;}
@@ -2107,13 +2260,13 @@
     while(d>0.3&&camBlocked(tx+ux*d,ty+uy*d,tz+uz*d)&&guard++<30)d-=0.12;
     if(d<0.3)d=0.3;
     // snap in instantly, ease back out, so walking under a ceiling does not judder
-      camD=d<camD?d:camD+Math.min(d-camD,P.dragon?0.6:P.heli?0.6:P.car?0.3:0.14);
+      camD=d<camD?d:camD+Math.min(d-camD,P.flyer?0.6:P.dragon?0.6:P.heli?0.6:P.car?0.3:0.14);
     const cy=Math.max(0.45,ty+uy*camD);
     camera.position.set(tx+ux*camD,cy,tz+uz*camD);
     if(shake>0.001){camera.position.x+=(Math.random()-0.5)*shake;camera.position.y+=(Math.random()-0.5)*shake;camera.position.z+=(Math.random()-0.5)*shake;}
     camera.lookAt(tx,ty,tz);
     // at arm's length he fills the screen and you cannot see the room
-    warrior.visible=!P.car&&!P.heli&&(P.dragon||camD>0.95);
+    warrior.visible=!P.car&&!P.heli&&(P.dragon||P.flyer||camD>0.95);
     skyDome.position.copy(camera.position);
     sun.target.position.set(P.pos.x,P.pos.y,P.pos.z);sun.target.updateMatrixWorld();
     sun.position.set(P.pos.x+60,P.pos.y+100,P.pos.z+40);
@@ -2128,7 +2281,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,shoot,reload,startDodge,TRACK,trackTick,carBlockedAt:(c,x,z,h)=>carBlocked(c,x,z,h),fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,shoot,reload,startDodge,flyers,boardFlyer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),leaveFlyer,nearestFlyer,TRACK,trackTick,carBlockedAt:(c,x,z,h)=>carBlocked(c,x,z,h),fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
