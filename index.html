@@ -38,7 +38,8 @@
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
-    Left click or Q to strike &nbsp; Right click or X to shoot &nbsp; Z reload &nbsp; E by a car to drive it
+    Left click or Q to strike &nbsp; Right click or X to shoot &nbsp; Z reload<br>
+    E by a car to drive it &nbsp; E by the aeroplane to fly it (Shift throttle, Space slow)
   </div>
   <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Rounds: <span id="ammo">12 / 12</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">9:00</div>
@@ -664,7 +665,7 @@
   function fmt(t){t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 
   // ================= Player =================
-  const P={car:null,pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
+  const P={car:null,plane:null,pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
            hp:100,inv:0,atkT:0,atkCd:0,combo:0,hitDone:false,stuckT:0,land:0,landT:0,spaceT:0,
            ammo:12,shotCd:0,reloading:0,aimT:0};
   const R=0.4,H=1.9,STEP=0.42;
@@ -784,8 +785,10 @@
     return bd<2.6?best:null;
   }
   function interact(){
+    if(P.plane){exitPlane();return;}
     if(P.car){exitCar();return;}
     const px=P.pos.x,pz=P.pos.z,py=P.pos.y;
+    { const pl=nearestPlane();if(pl&&P.onGround){enterPlane(pl);return;} }
     { const c=nearestCar();if(c&&P.onGround){enterCar(c);return;} }
     if(!mission.hasExt&&Math.hypot(px-extPos.x,pz-extPos.z)<2.4&&py<1.5){mission.hasExt=true;extMesh.visible=false;toast('Picked up a fire extinguisher. Hold E near the fire to spray.',3500);return;}
     const v=nearestTrapped(px,py,pz);
@@ -909,6 +912,127 @@
     }
     P.pos.set(c.g.position.x,0,c.g.position.z);P.onGround=true;P.vy=0;P.speed=Math.abs(c.speed);
     P.face=c.heading;
+  }
+
+  // ================= Aeroplane =================
+  const planes=[];
+  function makePlane(x,z,hd){
+    const g=new THREE.Group();
+    const skin=M(0xd7dde6,0.45,0.35),trim=M(0x1b3a6b,0.5,0.3),dark=M(0x23262c,0.6,0.4),
+          glass=new THREE.MeshStandardMaterial({color:0x6d8aa6,roughness:0.08,metalness:0.6,transparent:true,opacity:0.6});
+    const fus=mesh(new THREE.CylinderGeometry(0.42,0.30,5.4,14),skin,0,1.25,0);fus.rotation.x=Math.PI/2;g.add(fus);
+    const nose=mesh(new THREE.ConeGeometry(0.42,1.1,14),skin,0,1.25,2.9);nose.rotation.x=Math.PI/2;g.add(nose);
+    g.add(mesh(new THREE.BoxGeometry(9.2,0.14,1.25),skin,0,1.52,0.5));              // main wing
+    g.add(mesh(new THREE.BoxGeometry(9.2,0.06,0.3),trim,0,1.60,0.95));
+    g.add(mesh(new THREE.BoxGeometry(3.0,0.10,0.75),skin,0,1.42,-2.45));            // tailplane
+    g.add(mesh(new THREE.BoxGeometry(0.10,1.15,0.95),trim,0,1.85,-2.45));           // fin
+    { const c=mesh(new THREE.SphereGeometry(0.40,16,12,0,Math.PI*2,0,Math.PI*0.6),glass,0,1.52,0.65,1,1,1.8);g.add(c); }
+    const prop=mesh(new THREE.BoxGeometry(0.10,2.1,0.05),dark,0,1.25,3.5);g.add(prop);
+    g.add(mesh(new THREE.ConeGeometry(0.16,0.3,10),dark,0,1.25,3.42));
+    for(const sx of [-1,1]){
+      g.add(mesh(new THREE.CylinderGeometry(0.06,0.06,0.75,8),dark,sx*1.0,0.75,0.6));
+      const w=mesh(new THREE.CylinderGeometry(0.28,0.28,0.16,12),dark,sx*1.0,0.34,0.6);w.rotation.z=Math.PI/2;g.add(w);
+    }
+    g.add(mesh(new THREE.CylinderGeometry(0.18,0.18,0.12,10),dark,0,0.3,-2.2));
+    g.position.set(x,0,z);g.rotation.y=hd;scene.add(g);
+    const col=addCollider(x-4.8,x+4.8,0,2.4,z-3.0,z+3.0);
+    const p={g,col,prop,heading:hd,pitch:0,roll:0,speed:0,thr:0,y:0,vy:0,airborne:false};
+    planes.push(p);return p;
+  }
+  makePlane(5.2,96,Math.PI);
+  makePlane(-5.2,-150,0);
+
+  function nearestPlane(){
+    let best=null,bd=6.5;
+    for(const p of planes){const d=Math.hypot(p.g.position.x-P.pos.x,p.g.position.z-P.pos.z);
+      if(d<bd&&Math.abs(P.pos.y-p.g.position.y)<3){bd=d;best=p;}}
+    return best;
+  }
+  function planeBlocked(p,x,y,z,hd){
+    if(y<0.05)return false;
+    const cs=Math.cos(hd),sn=Math.sin(hd);
+    for(const q of [[0,3.4],[0,-2.8],[4.6,0.5],[-4.6,0.5],[0,0]]){
+      const px=x+q[0]*cs+q[1]*sn, pz=z-q[0]*sn+q[1]*cs;
+      const L=near(px,pz);
+      for(let i=0;i<L.length;i++){const c=L[i];
+        if(!c.alive||c===p.col)continue;
+        if(px>c.x0&&px<c.x1&&pz>c.z0&&pz<c.z1&&y+1.3>c.y0&&y+0.4<c.y1)return true;}
+    }
+    return false;
+  }
+  function enterPlane(p){
+    P.plane=p;p.col.alive=false;warrior.visible=false;P.vy=0;P.flying=false;P.climbing=false;
+    toast('In the aeroplane. Shift for throttle, up and down to pitch, left and right to bank, Space to slow. E to get out when stopped.',5200);
+  }
+  function exitPlane(){
+    const p=P.plane;if(!p)return;
+    if(p.y>0.4||Math.abs(p.speed)>3){toast('Land first — get the wheels down and slow right up.',2200);return;}
+    const hd=p.heading,cs=Math.cos(hd),sn=Math.sin(hd);
+    let spot=null;
+    for(const off of [[5.6,0],[-5.6,0],[0,-4.6],[0,4.6]]){
+      const x=p.g.position.x+off[0]*cs+off[1]*sn, z=p.g.position.z-off[0]*sn+off[1]*cs;
+      const gy=groundAt(x,z,0.6);
+      if(!blockedAt(x,z,gy)){spot=[x,gy,z];break;}
+    }
+    if(!spot)spot=[p.g.position.x,0,p.g.position.z+5];
+    P.pos.set(spot[0],spot[1],spot[2]);P.vy=0;
+    p.speed=0;p.thr=0;
+    const x=p.g.position.x,z=p.g.position.z;
+    p.col.x0=x-4.8;p.col.x1=x+4.8;p.col.z0=z-3.0;p.col.z1=z+3.0;p.col.y0=0;p.col.y1=2.4;
+    p.col.alive=true;gridAdd(p.col);
+    P.plane=null;warrior.visible=true;
+  }
+  function crashPlane(p){
+    toast('You put it into something solid. Walking from here.',3200);
+    shake=Math.max(shake,0.6);
+    p.speed=0;p.thr=0;p.y=Math.max(0,p.y);p.vy=0;p.pitch=0;p.roll=0;
+    p.g.position.y=p.y;p.g.rotation.set(0,p.heading,0);
+    const gy=groundAt(p.g.position.x,p.g.position.z+6,0.6);
+    P.pos.set(p.g.position.x,gy,p.g.position.z+6);P.vy=0;
+    const x=p.g.position.x,z=p.g.position.z;
+    p.col.x0=x-4.8;p.col.x1=x+4.8;p.col.z0=z-3.0;p.col.z1=z+3.0;p.col.y0=p.y;p.col.y1=p.y+2.4;
+    p.col.alive=true;gridAdd(p.col);
+    P.plane=null;warrior.visible=true;hurtPlayer(15);
+  }
+  function updatePlane(dt){
+    const p=P.plane;if(!p)return;
+    const up=(keys.ArrowUp||keys.KeyW)?1:0, dn=(keys.ArrowDown||keys.KeyS)?1:0;
+    const lf=(keys.ArrowLeft||keys.KeyA)?1:0, rt=(keys.ArrowRight||keys.KeyD)?1:0;
+    const thrUp=keys.ShiftLeft||keys.ShiftRight, slow=keys.Space;
+    p.thr=Math.max(0,Math.min(1,p.thr+(thrUp?dt*0.6:0)-(slow?dt*1.0:0)-(thrUp||slow?0:dt*0.06)));
+    const STALL=14,MAXS=48;
+    p.speed+=(p.thr*MAXS-p.speed)*dt*0.5;
+    p.speed-=Math.max(0,Math.sin(p.pitch))*16*dt;          // climbing costs airspeed
+    p.speed=Math.max(0,Math.min(MAXS,p.speed));
+    // the controls only bite with air over the wings
+    const auth=Math.min(1,p.speed/STALL);
+    p.pitch+=(((keys.ArrowUp||keys.KeyW?1:0)-(keys.ArrowDown||keys.KeyS?1:0))*0.55-p.pitch)*dt*2.4*auth;
+    p.pitch=Math.max(-0.7,Math.min(0.7,p.pitch));
+    p.roll+=((((keys.ArrowRight||keys.KeyD)?1:0)-((keys.ArrowLeft||keys.KeyA)?1:0))*0.8-p.roll)*dt*2.8*auth;
+    p.roll=Math.max(-0.95,Math.min(0.95,p.roll));
+    p.heading-=p.roll*dt*0.9*auth;
+    const sink=Math.max(0,STALL-p.speed)*1.3;
+    let vyT=p.speed*Math.sin(p.pitch)-sink;
+    const nx=p.g.position.x+Math.sin(p.heading)*p.speed*dt*Math.cos(p.pitch);
+    const nz=p.g.position.z+Math.cos(p.heading)*p.speed*dt*Math.cos(p.pitch);
+    const gyHere=groundAt(p.g.position.x,p.g.position.z,p.y+0.6);
+    const rolling=p.y<=gyHere+0.05;
+    if(rolling&&!(p.speed>STALL&&p.pitch>0.06))vyT=Math.min(0,vyT);   // needs speed and a nose up to unstick
+    p.vy+=(vyT-p.vy)*dt*3.2;
+    let ny=p.y+p.vy*dt;
+    const gy=groundAt(nx,nz,ny+0.6);
+    if(ny<=gy){
+      if(p.vy<-11&&p.speed>8){crashPlane(p);return;}
+      ny=gy;p.vy=0;p.airborne=false;p.pitch*=0.86;p.roll*=0.8;
+      if(!thrUp)p.speed*=Math.max(0,1-dt*0.8);
+      if(slow)p.speed*=Math.max(0,1-dt*2.4);
+    }else p.airborne=true;
+    if(ny>260){ny=260;p.vy=Math.min(0,p.vy);}
+    if(planeBlocked(p,nx,ny,nz,p.heading)){crashPlane(p);return;}
+    p.g.position.set(nx,ny,nz);p.y=ny;
+    p.g.rotation.set(-p.pitch*0.9,p.heading,-p.roll);
+    p.prop.rotation.z+=dt*(6+p.speed*1.6);
+    P.pos.set(nx,ny,nz);P.onGround=!p.airborne;P.vy=0;P.speed=p.speed;P.face=p.heading;
   }
 
   // ================= Sidearm =================
@@ -1079,6 +1203,7 @@
   const tmp=new V3();
 
   function updatePlayer(dt){
+    if(P.plane){updatePlane(dt);return {moving:false,sprint:false};}
     if(P.car){updateCar(dt);return {moving:false,sprint:false};}
     const playing=mission.phase==='active'||mission.phase==='free';
     let ix=0,iz=0;
@@ -1361,7 +1486,7 @@
     $('timer').textContent=fmt(mission.t);$('timer').classList.toggle('low',mission.t<60);
     $('timer').style.visibility=(mission.phase==='active'||mission.phase==='failed'||mission.phase==='complete')?'visible':'hidden';
     $('obj').style.display=(mission.phase==='active'||mission.phase==='failed')?'block':'none';
-    stEl.textContent=P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
+    stEl.textContent=P.plane?(P.plane.airborne?'Airborne · throttle '+Math.round(P.plane.thr*100)+'%':'On the runway · throttle '+Math.round(P.plane.thr*100)+'%'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
     spEl.textContent=P.speed.toFixed(1)+' m/s';htEl.textContent=P.pos.y.toFixed(1);
     flEl.textContent=mission.inside?(ORD[Math.max(0,Math.min(11,Math.floor((P.pos.y+0.3)/FH)))]):'–';
     itEl.textContent=(mission.hasExt?'\u{1F9EF} Extinguisher ':'')+(mission.carrying?'\u{1F9D1} Carrying '+mission.nCar:'')+(mission.nDel?' · Rescued '+mission.nDel+'/5':'');
@@ -1370,7 +1495,9 @@
     if(mission.phase==='active'){
       const br=findBreakable();
       if(!mission.hasExt&&Math.hypot(P.pos.x-extPos.x,P.pos.z-extPos.z)<2.4&&P.pos.y<1.5)pr='[E] Pick up fire extinguisher';
-      else if(P.car)pr='[E] Get out of the car';
+      else if(P.plane)pr='[E] Get out of the aeroplane';
+    else if(nearestPlane()&&P.onGround&&!P.car)pr='[E] Get in the aeroplane';
+    else if(P.car)pr='[E] Get out of the car';
     else if(nearestCar()&&P.onGround)pr='[E] Get in the car';
     else if(nearestTrapped(P.pos.x,P.pos.y,P.pos.z))pr='[E] Reassure and pick up';
       else if(fire.hp>0.001&&Math.hypot(P.pos.x-fire.pos.x,P.pos.z-fire.pos.z)<5.2&&Math.abs(P.pos.y-fire.pos.y)<2.5)pr=mission.hasExt?'Hold [E] to spray the fire':'You need the fire extinguisher from the lobby';
@@ -1416,9 +1543,9 @@
   let camD=5;
   function updateCamera(){
     if(freezeCam)return;
-    const tx=P.pos.x,ty=P.pos.y+(P.car?2.1:1.6),tz=P.pos.z;
+    const tx=P.pos.x,ty=P.pos.y+(P.plane?1.7:P.car?2.1:1.6),tz=P.pos.z;
     const ux=Math.sin(camYaw)*Math.cos(camPitch),uy=Math.sin(camPitch),uz=Math.cos(camYaw)*Math.cos(camPitch);
-    const DMAX=P.car?8.5:5;
+    const DMAX=P.plane?16:P.car?8.5:5;
     let d=DMAX;
     for(let dd=0.55;dd<=DMAX;dd+=0.14){
       if(camBlocked(tx+ux*dd,ty+uy*dd,tz+uz*dd)){d=dd-0.14;break;}
@@ -1428,13 +1555,13 @@
     while(d>0.3&&camBlocked(tx+ux*d,ty+uy*d,tz+uz*d)&&guard++<30)d-=0.12;
     if(d<0.3)d=0.3;
     // snap in instantly, ease back out, so walking under a ceiling does not judder
-    camD=d<camD?d:camD+Math.min(d-camD,P.car?0.3:0.14);
+      camD=d<camD?d:camD+Math.min(d-camD,P.plane?0.6:P.car?0.3:0.14);
     const cy=Math.max(0.45,ty+uy*camD);
     camera.position.set(tx+ux*camD,cy,tz+uz*camD);
     if(shake>0.001){camera.position.x+=(Math.random()-0.5)*shake;camera.position.y+=(Math.random()-0.5)*shake;camera.position.z+=(Math.random()-0.5)*shake;}
     camera.lookAt(tx,ty,tz);
     // at arm's length he fills the screen and you cannot see the room
-    warrior.visible=!P.car&&camD>0.95;
+    warrior.visible=!P.car&&!P.plane&&camD>0.95;
     skyDome.position.copy(camera.position);
   }
 
@@ -1447,7 +1574,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,shoot,reload,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,shoot,reload,planes,enterPlane,exitPlane,nearestPlane,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
