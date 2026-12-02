@@ -38,7 +38,7 @@
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
-    G fires the rope &nbsp; V recentres the view &nbsp; Left click or Q to strike &nbsp; Right click or X to shoot &nbsp; Z reload<br>
+    Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>\n    G fires the rope &nbsp; V recentres the view &nbsp; Left click or Q to strike &nbsp; Right click or X to shoot &nbsp; Z reload<br>
     E by a car to drive it &nbsp; E by the helicopter to fly it &nbsp; E by the dragon to ride it (Shift up, Space down)
   </div>
   <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Rounds: <span id="ammo">12 / 12</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
@@ -712,7 +712,8 @@
   // ================= Player =================
   const P={car:null,heli:null,dragon:null,rope:null,ropeLen:0,gv:new THREE.Vector3(),pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
            hp:100,inv:0,atkT:0,atkCd:0,combo:0,hitDone:false,stuckT:0,land:0,landT:0,spaceT:0,
-           ammo:12,shotCd:0,reloading:0,aimT:0};
+           ammo:12,shotCd:0,reloading:0,aimT:0,
+           duck:false,dodgeT:0,dodgeX:0,dodgeZ:0,flipT:0,tapKey:'',tapT:0};
   const R=0.4,H=1.9,STEP=0.42;
   let camYaw=0,camPitch=0.35;
   const keys={};
@@ -775,6 +776,16 @@
     if(e.code==='KeyZ'&&!e.repeat&&mission.phase==='active')reload();
     if(e.code==='KeyG'&&!e.repeat&&mission.phase==='active')fireRope();
     if(e.code==='KeyV'&&!e.repeat)recentreCam(true);
+    if(!e.repeat&&mission.phase==='active'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD'].includes(e.code)){
+      const k=e.code.replace('Key','').replace('Arrow','');
+      if(tapped(k)){
+        const sy=Math.sin(camYaw),cy=Math.cos(camYaw);
+        let ix=0,iz=0;
+        if(k==='Up'||k==='W')iz=-1;else if(k==='Down'||k==='S'){iz=1;}
+        else if(k==='Left'||k==='A')ix=-1;else ix=1;
+        startDodge(ix*cy+iz*sy,-ix*sy+iz*cy,iz>0);
+      }
+    }
     if(e.repeat)return;
     if(e.code==='KeyR')respawn();
     if(e.code==='KeyF'&&mission.phase==='active'||(e.code==='KeyF'&&mission.phase==='free')){const b=findBreakable();if(b)breakIt(b);}
@@ -1423,19 +1434,25 @@
   }
   function strike(){
     if(P.atkCd>0||mission.phase!=='active'||P.climbing)return;
-    P.atkCd=0.42;P.atkT=0.42;P.combo=(P.combo+1)%3;P.hitDone=false;
+    const quick=P.atkT>0.04;                 // chain while the last one is still swinging
+    P.atkCd=quick?0.30:0.38;P.atkT=P.atkCd;P.combo=(P.combo+1)%4;P.hitDone=false;
   }
+  const MOVES=[{name:'jab',reach:1.9,arc:0.35,hits:1},
+               {name:'cross',reach:2.0,arc:0.35,hits:1},
+               {name:'roundhouse',reach:2.5,arc:0.05,hits:1},
+               {name:'spinning kick',reach:2.4,arc:-0.5,hits:2}];   // the last one sweeps wide
   function applyStrike(){
-    const fx=Math.sin(P.face),fz=Math.cos(P.face);let any=false;
+    const m=MOVES[P.combo],fx=Math.sin(P.face),fz=Math.cos(P.face);let any=false;
     for(const f of foes){
       if(f.down)continue;
       const dx=f.g.position.x-P.pos.x,dz=f.g.position.z-P.pos.z,dy=f.g.position.y-P.pos.y;
       const d=Math.hypot(dx,dz);
-      if(d>2.0||Math.abs(dy)>1.6)continue;
-      if((dx*fx+dz*fz)/(d||1)<0.35)continue;
-      foeHit(f,P.pos.x,P.pos.z);any=true;
+      if(d>m.reach||Math.abs(dy)>1.6)continue;
+      if((dx*fx+dz*fz)/(d||1)<m.arc)continue;
+      for(let i=0;i<m.hits;i++)foeHit(f,P.pos.x,P.pos.z);
+      any=true;
     }
-    if(any)shake=Math.max(shake,0.12);
+    if(any)shake=Math.max(shake,m.hits>1?0.2:0.12);
   }
   function hurtPlayer(n){
     if(P.inv>0)return;
@@ -1483,7 +1500,10 @@
         const k=1-Math.max(0,f.t)/0.55;
         g.userData.arms[1].rotation.x=-2.2*k;g.userData.arms[0].rotation.x=0.4*k;
         if(f.t<=0){
-          if(d<1.9&&Math.abs(dy)<1.6)hurtPlayer(10);
+          if(d<1.9&&Math.abs(dy)<1.6){
+            if(P.duck||P.dodgeT>0.16)toast('Ducked it.',900);
+            else hurtPlayer(10);
+          }
           f.state='rec';f.t=0.55;
         }
       }else if(f.state==='rec'){
@@ -1506,6 +1526,19 @@
   const ORD=['Ground','1st','2nd','3rd','4th','5th','6th','7th','8th','9th','10th','11th'];
   const tmp=new V3();
 
+  function tapped(code){
+    // a second tap on the same arrow inside a third of a second is a dodge
+    const now=time;
+    const was=(P.tapKey===code&&now-P.tapT<0.32);
+    P.tapKey=code;P.tapT=now;return was;
+  }
+  function startDodge(dx,dz,back){
+    if(P.dodgeT>0||P.climbing||P.car||P.heli||P.dragon||P.rope||!P.onGround)return;
+    const l=Math.hypot(dx,dz)||1;
+    P.dodgeT=0.5;P.dodgeX=dx/l;P.dodgeZ=dz/l;P.inv=Math.max(P.inv,0.34);
+    P.duck=false;
+    if(back){P.flipT=0.6;P.vy=5.2;P.onGround=false;}       // backflip out of trouble
+  }
   function updatePlayer(dt){
     lookIdle+=dt;
     if(P.dragon){updateDragon(dt);return {moving:false,sprint:false};}
@@ -1517,6 +1550,16 @@
     if(playing){if(IN.f)iz-=1;if(IN.b)iz+=1;if(IN.l)ix-=1;if(IN.r)ix+=1;}
     const sprint=playing&&(keys.ShiftLeft||keys.ShiftRight);
     P.inv=Math.max(0,P.inv-dt);P.atkCd=Math.max(0,P.atkCd-dt);
+    P.duck=playing&&!!(keys.ControlLeft||keys.ControlRight)&&P.onGround&&!P.climbing;
+    if(P.dodgeT>0){
+      P.dodgeT-=dt;
+      const sp=11*Math.max(0,P.dodgeT/0.5);
+      const nx=P.pos.x+P.dodgeX*sp*dt, nz=P.pos.z+P.dodgeZ*sp*dt;
+      if(!blockedAt(nx,P.pos.z,P.pos.y))P.pos.x=nx;
+      if(!blockedAt(P.pos.x,nz,P.pos.y))P.pos.z=nz;
+      if(P.dodgeT<0)P.dodgeT=0;
+    }
+    if(P.flipT>0){P.flipT-=dt;if(P.flipT<0)P.flipT=0;}
     P.shotCd=Math.max(0,P.shotCd-dt);P.aimT=Math.max(0,P.aimT-dt);
     if(P.reloading>0){P.reloading-=dt;if(P.reloading<=0){P.reloading=0;P.ammo=MAG;updateAmmoHud();toast('Reloaded.',900);}}
     if(shootQueued){shootQueued=false;shoot();}
@@ -1559,7 +1602,7 @@
     }
     // ---- walking / flying ----
     let vx=0,vz=0;
-    const base=(sprint?8:4.5)*(1-0.04*mission.nCar);
+    const base=(P.duck?2.1:(sprint?8:4.5))*(1-0.04*mission.nCar);
     if(len>0){ix/=len;iz/=len;vx=(ix*cy+iz*sy)*base;vz=(-ix*sy+iz*cy)*base;P.face=Math.atan2(vx,vz);}
     const airMul=P.onGround?1:(P.flying?1.3:0.85);vx*=airMul;vz*=airMul;
     // swing the camera in behind him so "forward" is always straight up the screen
@@ -1606,7 +1649,10 @@
       P.stuckT=0;
     }
     P.speed=Math.hypot(vx,vz);
-    if(playing&&keys.Space&&P.onGround){P.vy=9;P.onGround=false;}
+    if(playing&&keys.Space&&P.onGround){
+      P.vy=9;P.onGround=false;
+      if(sprint&&P.speed>5){P.vy=10.5;P.flipT=0.78;}      // a running jump turns into a flip
+    }
     P.flying=!!flyKey;
     if(P.flying){P.vy=Math.min(P.vy+40*dt,8);P.onGround=false;}else P.vy-=26*dt;
     const oldFeet=P.pos.y;
@@ -1693,14 +1739,21 @@
       gun.parent!==gunHand&&gunHand.add(gun);
       gun.position.set(0,0,0);gun.rotation.set(0,0,0);
     }else if(gun.parent!==holster){holster.add(gun);gun.position.set(0,0,0);gun.rotation.set(0,0,0);}
+    if(P.duck&&P.onGround&&!P.climbing){
+      lh=rh=-0.95;lk=rk=1.75;lan=ran=-0.8;la=-0.7;ra=-0.7;le=re=1.3;lean=0.45;bob=-0.42;
+    }
     if(P.atkT>0&&!P.climbing){
       const k=1-P.atkT/0.42, pun=Math.sin(Math.min(1,k*1.6)*Math.PI);
-      if(P.combo===2){ // a kick to finish the three
-        rh=-1.45*pun;rk=Math.max(0,0.9-1.3*pun);lean=0.22*pun;la=0.5*pun;ra=-0.5*pun;
-      }else if(P.combo===1){ // left hook
-        la=-1.55*pun;le=0.25+0.9*(1-pun);ra=-0.35;re=1.1;twist=0.42*pun;lean=0.12*pun;
-      }else{ // right straight with the wrist blade
-        ra=-1.62*pun;re=0.18+1.0*(1-pun);la=-0.30;le=1.15;twist=-0.46*pun;lean=0.14*pun;
+      if(P.combo===0){        // jab
+        la=-1.45*pun;le=0.3+0.9*(1-pun);ra=-0.5;re=1.2;twist=0.3*pun;lean=0.1*pun;
+      }else if(P.combo===1){  // cross
+        ra=-1.62*pun;re=0.18+1.0*(1-pun);la=-0.30;le=1.15;twist=-0.5*pun;lean=0.14*pun;
+      }else if(P.combo===2){  // roundhouse kick
+        rh=-1.5*pun;rk=Math.max(0,1.0-1.4*pun);ran=-0.4*pun;
+        lean=0.26*pun;la=0.55*pun;ra=-0.6*pun;twist=-0.35*pun;
+      }else{                  // spinning back kick
+        lh=-1.35*pun;lk=Math.max(0,0.9-1.2*pun);lan=-0.35*pun;
+        lean=0.3*pun;twist=-1.5*pun;la=0.7*pun;ra=0.7*pun;
       }
     }
     if(dip>0&&P.onGround&&!P.climbing){
@@ -1714,8 +1767,16 @@
     elbL.rotation.x+=(-le-elbL.rotation.x)*k;elbR.rotation.x+=(-re-elbR.rotation.x)*k;
     armL.rotation.z+=(0.055-armL.rotation.z)*k;
     armR.rotation.z+=(-0.055-armR.rotation.z)*k;
-    body.rotation.x+=(lean-body.rotation.x)*k;
-    body.rotation.z+=(sway-body.rotation.z)*k;
+    let spinX=0,spinZ=0;
+    if(P.flipT>0){spinX=-(1-P.flipT/0.78)*Math.PI*2;}
+    else if(P.dodgeT>0){
+      const t=1-P.dodgeT/0.5,fwd=P.dodgeZ*Math.cos(P.face)+P.dodgeX*Math.sin(P.face);
+      if(Math.abs(fwd)>0.5)spinX=-Math.sign(fwd)*t*Math.PI*2;
+      else spinZ=(P.dodgeX*Math.cos(P.face)-P.dodgeZ*Math.sin(P.face)>0?-1:1)*Math.sin(t*Math.PI)*1.5;
+    }
+    if(spinX||spinZ){body.rotation.x=lean+spinX;body.rotation.z=spinZ;}
+    else body.rotation.x+=(lean-body.rotation.x)*k;
+    if(!spinX&&!spinZ)body.rotation.z+=(sway-body.rotation.z)*k;
     body.position.y+=(bob-body.position.y)*k;
     torso.rotation.y+=(twist-torso.rotation.y)*k;
     head.rotation.x+=((-lean*0.65)-head.rotation.x)*k;    // keep his eyes on the horizon
@@ -1805,7 +1866,7 @@
     $('timer').textContent=fmt(mission.t);
     $('timer').style.visibility=(mission.phase==='active'||mission.phase==='failed'||mission.phase==='complete')?'visible':'hidden';
     $('obj').style.display=(mission.phase==='active'||mission.phase==='failed')?'block':'none';
-    stEl.textContent=P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
+    stEl.textContent=P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
     spEl.textContent=P.speed.toFixed(1)+' m/s';htEl.textContent=P.pos.y.toFixed(1);
     flEl.textContent=mission.inside?(ORD[Math.max(0,Math.min(11,Math.floor((P.pos.y+0.3)/FH)))]):'–';
     itEl.textContent=(mission.hasExt?'\u{1F9EF} Extinguisher ':'')+(mission.carrying?'\u{1F9D1} Carrying '+mission.nCar:'')+(mission.nDel?' · Rescued '+mission.nDel+'/5':'');
@@ -1905,7 +1966,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,shoot,reload,fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,shoot,reload,startDodge,fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
