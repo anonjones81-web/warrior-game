@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 16: original character</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 18: camera follows you</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn
@@ -655,7 +655,8 @@
   $('again').addEventListener('click',()=>{try{location.reload();}catch(e){}});
   renderer.domElement.addEventListener('click',()=>{if(!locked&&mission.phase==='active')lockPtr();});
   document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;});
-  function look(dx,dy){camYaw-=dx*0.0035;camPitch=Math.max(-0.4,Math.min(1.2,camPitch+dy*0.0035));}
+  let lookIdle=9;
+  function look(dx,dy){if(dx||dy)lookIdle=0;camYaw-=dx*0.0035;camPitch=Math.max(-0.4,Math.min(1.2,camPitch+dy*0.0035));}
   addEventListener('mousemove',e=>{if(locked||dragging)look(e.movementX,e.movementY);});
   renderer.domElement.addEventListener('mousedown',()=>{dragging=true;});
   addEventListener('mouseup',()=>{dragging=false;});
@@ -773,6 +774,13 @@
     const base=(sprint?8:4.5)*(1-0.04*mission.nCar);
     if(len>0){ix/=len;iz/=len;vx=(ix*cy+iz*sy)*base;vz=(-ix*sy+iz*cy)*base;P.face=Math.atan2(vx,vz);}
     const airMul=P.onGround?1:(P.flying?1.3:0.85);vx*=airMul;vz*=airMul;
+    // swing the camera in behind him so "forward" is always straight up the screen
+    lookIdle+=dt;
+    if(len>0&&iz<-0.7&&Math.abs(ix)<0.72&&!P.climbing&&lookIdle>0.45){
+      let want=P.face+Math.PI,dy=want-camYaw;
+      dy=Math.atan2(Math.sin(dy),Math.cos(dy));
+      camYaw+=dy*Math.min(1,dt*2.6);
+    }
     const nx=P.pos.x+vx*dt,nz=P.pos.z+vz*dt;
     if(!blockedAt(nx,P.pos.z,P.pos.y))P.pos.x=nx;
     if(!blockedAt(P.pos.x,nz,P.pos.y))P.pos.z=nz;
@@ -812,7 +820,7 @@
   function animate(dt,info){
     warrior.position.copy(P.pos);
     let d=P.face-warrior.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));
-    warrior.rotation.y+=d*Math.min(1,dt*(P.climbing?30:12));
+    warrior.rotation.y+=d*Math.min(1,dt*(P.climbing?30:17));
     const moving=info.moving,sprint=info.sprint;
     let dip=0;
     if(P.land>0){P.landT+=dt;const T=0.12+P.land*0.1,U=0.3+P.land*0.25,p=P.landT;
@@ -988,14 +996,35 @@
   }
 
   let freezeCam=false;
+  // the camera is a small sphere, not a point: a point test steps straight through a
+  // 0.25 m floor slab and leaves the camera buried inside the concrete
+  const CAMR=0.26,CAMOFF=[[CAMR,0,0],[-CAMR,0,0],[0,0,CAMR],[0,0,-CAMR],[0,CAMR,0],[0,-CAMR,0]];
+  function camBlocked(x,y,z){
+    if(y<0.45)return true;
+    if(pointIn(x,y,z))return true;
+    for(let i=0;i<CAMOFF.length;i++){const o=CAMOFF[i];if(pointIn(x+o[0],y+o[1],z+o[2]))return true;}
+    return false;
+  }
+  let camD=5;
   function updateCamera(){
     if(freezeCam)return;
     const tx=P.pos.x,ty=P.pos.y+1.6,tz=P.pos.z;
     const ux=Math.sin(camYaw)*Math.cos(camPitch),uy=Math.sin(camPitch),uz=Math.cos(camYaw)*Math.cos(camPitch);
     let d=5;
-    for(let dd=0.7;dd<=5;dd+=0.3){if(pointIn(tx+ux*dd,Math.max(0.3,ty+uy*dd),tz+uz*dd)){d=Math.max(0.5,dd-0.4);break;}}
-    camera.position.set(tx+ux*d,Math.max(0.5,ty+uy*d),tz+uz*d);
+    for(let dd=0.55;dd<=5;dd+=0.14){
+      if(camBlocked(tx+ux*dd,ty+uy*dd,tz+uz*dd)){d=dd-0.14;break;}
+    }
+    // last resort: walk the camera in until it is genuinely in open air
+    let guard=0;
+    while(d>0.3&&camBlocked(tx+ux*d,ty+uy*d,tz+uz*d)&&guard++<30)d-=0.12;
+    if(d<0.3)d=0.3;
+    // snap in instantly, ease back out, so walking under a ceiling does not judder
+    camD=d<camD?d:camD+Math.min(d-camD,0.14);
+    const cy=Math.max(0.45,ty+uy*camD);
+    camera.position.set(tx+ux*camD,cy,tz+uz*camD);
     camera.lookAt(tx,ty,tz);
+    // at arm's length he fills the screen and you cannot see the room
+    warrior.visible=camD>0.95;
     skyDome.position.copy(camera.position);
   }
 
@@ -1008,7 +1037,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
