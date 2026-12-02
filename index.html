@@ -42,7 +42,7 @@
     E by a car to drive it &nbsp; E by the helicopter to fly it &nbsp; E by the dragon to ride it (Shift up, Space down)
   </div>
   <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Rounds: <span id="ammo">12 / 12</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
-  <div id="timer" class="panel">9:00</div>
+  <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
   <div id="toast" class="panel"></div>
@@ -58,7 +58,7 @@
   <div id="brief" class="ov"><div class="box">
     <h1>📞 Emergency call</h1>
     <p>“<b>Five people</b> are trapped in a 12-storey building downtown — one behind a locked door on the <b>third floor</b>. There is smoke and a fire inside. Please hurry!”</p>
-    <p>You have <b>9 minutes</b>. Find a way in, find all five, carry them to the green safe zone (you can carry them all at once, but it slows you slightly), and put the fire out.</p>
+    <p>Take as long as you need. Find a way in, find all five, carry them to the green safe zone (you can carry them all at once, but it slows you slightly), and put the fire out.</p>
     <span class="btn" id="go">Go!</span>
   </div></div>
   <div id="fail" class="ov"><div class="box">
@@ -692,9 +692,9 @@
 
   // ================= Mission state =================
   const START=new V3(0,0,24);
-  const mission={phase:'start',t:540,picked:false,carrying:false,delivered:false,nPicked:0,nDel:0,nCar:0,hasExt:false,
+  const mission={phase:'start',t:0,picked:false,carrying:false,delivered:false,nPicked:0,nDel:0,nCar:0,hasExt:false,
     nearBuilding:false,inside:false,floor3:false,room:false,fireOut:false,cp:null,cps:0,briefT:0};
-  mission.cp={pos:START.clone(),vs:null,t:540,name:'the start'};
+  mission.cp={pos:START.clone(),vs:null,t:0,name:'the start'};
   function objText(){return ['Get to the burning building','Get inside the building','Reach the 3rd floor','Break into the trapped person’s room','Find and pick up all 5 people ('+mission.nPicked+'/5 picked up)','Carry them to the safe zone (green ring) — Rescued '+mission.nDel+'/5','Put out the fire (extinguisher in the lobby)'];}
   function objDone(){return [mission.nearBuilding,mission.inside,mission.floor3,mission.room,mission.nPicked>=NV,mission.nDel>=NV,mission.fireOut];}
   let lastObjHtml='';
@@ -707,7 +707,7 @@
   let toastT=0;
   function toast(t,ms){const e=$('toast');e.textContent=t;e.style.display='block';toastT=(ms||3000)/1000;}
   function setPrompt(t){const e=$('prompt');if(t){e.textContent=t;e.style.display='block';}else e.style.display='none';}
-  function fmt(t){t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
+  function fmt(t){t=Math.max(0,Math.floor(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 
   // ================= Player =================
   const P={car:null,heli:null,dragon:null,pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
@@ -856,7 +856,7 @@
   function retry(){
     const c=mission.cp;
     P.pos.copy(c.pos);P.vy=0;P.climbing=false;P.onGround=false;
-    mission.t=Math.max(c.t,90);P.hp=100;P.inv=0;P.ammo=MAG;P.reloading=0;updateAmmoHud();$('hpfill').style.width='100%';$('hpn').textContent='100';
+    mission.t=c.t;P.hp=100;P.inv=0;P.ammo=MAG;P.reloading=0;updateAmmoHud();$('hpfill').style.width='100%';$('hpn').textContent='100';
     const vs=c.vs||victims.map(()=>'trapped');
     let sn=0;
     victims.forEach((v,i)=>{
@@ -869,8 +869,8 @@
     toast('Back at checkpoint — '+c.name,3000);
   }
 
-  function fail(){mission.phase='failed';$('failcp').textContent='You will restart from the last checkpoint ('+mission.cp.name+') with at least 1:30 on the clock.';$('fail').style.display='flex';try{document.exitPointerLock();}catch(e){}}
-  function complete(){mission.phase='complete';$('donetime').textContent='Time left: '+fmt(mission.t)+' · Checkpoints reached: '+mission.cps;$('done').style.display='flex';try{document.exitPointerLock();}catch(e){}}
+  function fail(){mission.phase='failed';$('failcp').textContent='You will restart from the last checkpoint ('+mission.cp.name+').';$('fail').style.display='flex';try{document.exitPointerLock();}catch(e){}}
+  function complete(){mission.phase='complete';$('donetime').textContent='Time taken: '+fmt(mission.t)+' · Checkpoints reached: '+mission.cps;$('done').style.display='flex';try{document.exitPointerLock();}catch(e){}}
 
   // ================= Driving =================
   const CAR_W=0.95,CAR_L=2.15;
@@ -1680,8 +1680,7 @@
 
   function updateMission(dt){
     if(mission.phase!=='active')return;
-    mission.t-=dt;
-    if(mission.t<=0){mission.t=0;fail();return;}
+    mission.t+=dt;
     const dx=P.pos.x-BC.x,dz=P.pos.z-BC.z;
     if(Math.hypot(dx,dz)<14)mission.nearBuilding=true;
     const inside=Math.abs(dx)<6.4&&Math.abs(dz)<6.4&&P.pos.y<FLOORS*FH-0.2;
@@ -1704,7 +1703,7 @@
   const marker=$('marker'),mtxt=$('mtxt');
   function updateHud(dt,cur){
     toastT-=dt;if(toastT<=0)$('toast').style.display='none';
-    $('timer').textContent=fmt(mission.t);$('timer').classList.toggle('low',mission.t<60);
+    $('timer').textContent=fmt(mission.t);
     $('timer').style.visibility=(mission.phase==='active'||mission.phase==='failed'||mission.phase==='complete')?'visible':'hidden';
     $('obj').style.display=(mission.phase==='active'||mission.phase==='failed')?'block':'none';
     stEl.textContent=P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
