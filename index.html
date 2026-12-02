@@ -37,9 +37,10 @@
     <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 21: assassin</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
-    F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn
+    F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
+    Left click or Q to strike
   </div>
-  <div id="state" class="panel">State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">9:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -651,10 +652,12 @@
   function fmt(t){t=Math.max(0,Math.ceil(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 
   // ================= Player =================
-  const P={pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0};
+  const P={pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
+           hp:100,inv:0,atkT:0,atkCd:0,combo:0,hitDone:false,stuckT:0,land:0,landT:0,spaceT:0};
   const R=0.4,H=1.9,STEP=0.42;
   let camYaw=0,camPitch=0.35;
   const keys={};
+  let attackQueued=false;
   const ov=(c,c0)=>c.alive&&true;
   function overlapXZ(c,x,z){return x>c.x0-R&&x<c.x1+R&&z>c.z0-R&&z<c.z1+R;}
   function groundAt(x,z,feet){let g=0;const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(c.y1<=feet+STEP&&c.y1>g&&overlapXZ(c,x,z))g=c.y1;}return g;}
@@ -708,6 +711,7 @@
   addEventListener('keydown',e=>{
     keys[e.code]=true;
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
+    if(e.code==='KeyQ'&&!e.repeat&&mission.phase==='active')attackQueued=true;
     if(e.repeat)return;
     if(e.code==='KeyR')respawn();
     if(e.code==='KeyF'&&mission.phase==='active'||(e.code==='KeyF'&&mission.phase==='free')){const b=findBreakable();if(b)breakIt(b);}
@@ -727,7 +731,7 @@
   let lookIdle=9;
   function look(dx,dy){if(dx||dy)lookIdle=0;camYaw-=dx*0.0035;camPitch=Math.max(-0.4,Math.min(1.2,camPitch+dy*0.0035));}
   addEventListener('mousemove',e=>{if(locked||dragging)look(e.movementX,e.movementY);});
-  renderer.domElement.addEventListener('mousedown',()=>{dragging=true;});
+  renderer.domElement.addEventListener('mousedown',e=>{dragging=true;if(e.button===0&&mission.phase==='active')attackQueued=true;});
   addEventListener('mouseup',()=>{dragging=false;});
 
   function startMission(){$('brief').style.display='none';mission.phase='active';toast('Find a way in. Walk through the entrance, smash a window (F), climb (C) or fly.',5000);}
@@ -781,7 +785,7 @@
   function retry(){
     const c=mission.cp;
     P.pos.copy(c.pos);P.vy=0;P.climbing=false;P.onGround=false;
-    mission.t=Math.max(c.t,90);
+    mission.t=Math.max(c.t,90);P.hp=100;P.inv=0;$('hpfill').style.width='100%';$('hpn').textContent='100';
     const vs=c.vs||victims.map(()=>'trapped');
     let sn=0;
     victims.forEach((v,i)=>{
@@ -797,10 +801,96 @@
   function fail(){mission.phase='failed';$('failcp').textContent='You will restart from the last checkpoint ('+mission.cp.name+') with at least 1:30 on the clock.';$('fail').style.display='flex';try{document.exitPointerLock();}catch(e){}}
   function complete(){mission.phase='complete';$('donetime').textContent='Time left: '+fmt(mission.t)+' · Checkpoints reached: '+mission.cps;$('done').style.display='flex';try{document.exitPointerLock();}catch(e){}}
 
+  // ================= Looters =================
+  const foes=[];
+  const FOE_SPOTS=[{fl:1,x:3.2,z:3.6},{fl:3,x:1.6,z:-1.2},{fl:5,x:2.6,z:3.2},{fl:7,x:2.2,z:-3.4}];
+  for(const d of FOE_SPOTS){
+    const g=makePerson(0x4e4336,0x2c2c31,0x191512);
+    const p=L(d.x,d.z);p.y=d.fl*FH;g.position.copy(p);g.rotation.y=Math.random()*6.28;scene.add(g);
+    foes.push({g,home:p.clone(),hp:3,state:'idle',t:Math.random()*2,swing:0,hurt:0,down:0,fl:d.fl,walk:0});
+  }
+  function foeHit(f,fromX,fromZ){
+    if(f.down)return;
+    f.hp--;f.hurt=0.32;f.state='hurt';
+    const d=Math.hypot(f.g.position.x-fromX,f.g.position.z-fromZ)||1;
+    f.g.position.x+=(f.g.position.x-fromX)/d*0.32;f.g.position.z+=(f.g.position.z-fromZ)/d*0.32;
+    if(f.hp<=0){f.down=0.001;f.state='down';toast('Looter down.',1400);}
+  }
+  function strike(){
+    if(P.atkCd>0||mission.phase!=='active'||P.climbing)return;
+    P.atkCd=0.42;P.atkT=0.42;P.combo=(P.combo+1)%3;P.hitDone=false;
+  }
+  function applyStrike(){
+    const fx=Math.sin(P.face),fz=Math.cos(P.face);let any=false;
+    for(const f of foes){
+      if(f.down)continue;
+      const dx=f.g.position.x-P.pos.x,dz=f.g.position.z-P.pos.z,dy=f.g.position.y-P.pos.y;
+      const d=Math.hypot(dx,dz);
+      if(d>2.0||Math.abs(dy)>1.6)continue;
+      if((dx*fx+dz*fz)/(d||1)<0.35)continue;
+      foeHit(f,P.pos.x,P.pos.z);any=true;
+    }
+    if(any)shake=Math.max(shake,0.12);
+  }
+  function hurtPlayer(n){
+    if(P.inv>0)return;
+    P.hp=Math.max(0,P.hp-n);P.inv=0.8;shake=Math.max(shake,0.25);
+    $('hpfill').style.width=P.hp+'%';$('hpn').textContent=P.hp;
+    if(P.hp<=0){toast('You were beaten back.',2500);fail();}
+  }
+  function updateFoes(dt){
+    for(const f of foes){
+      const g=f.g;
+      if(f.down>0){
+        f.down=Math.min(1,f.down+dt*3.2);
+        g.rotation.x=-Math.PI/2*f.down;
+        g.userData.arms[0].rotation.x=0.3;g.userData.arms[1].rotation.x=-0.3;
+        continue;
+      }
+      if(f.hurt>0){f.hurt-=dt;g.userData.arms[0].rotation.x=-0.9;g.userData.arms[1].rotation.x=-0.9;
+        if(f.hurt<=0)f.state='chase';continue;}
+      const dx=P.pos.x-g.position.x,dz=P.pos.z-g.position.z,dy=P.pos.y-g.position.y;
+      const d=Math.hypot(dx,dz);
+      const sees=d<9&&Math.abs(dy)<2.2&&mission.phase==='active';
+      if(f.state==='idle'){
+        f.t-=dt;g.userData.legs[0].rotation.x=0;g.userData.legs[1].rotation.x=0;
+        g.userData.arms[0].rotation.x=0.05;g.userData.arms[1].rotation.x=-0.05;
+        if(sees){f.state='chase';toast('A looter has seen you.',1800);}
+      }else if(f.state==='chase'){
+        if(!sees){f.state='idle';continue;}
+        g.rotation.y=Math.atan2(dx,dz);
+        if(d>1.35){
+          const sp=2.6*dt;
+          const nx=g.position.x+dx/d*sp,nz=g.position.z+dz/d*sp;
+          if(!blockedAt(nx,nz,g.position.y)){g.position.x=nx;g.position.z=nz;}
+          f.walk+=dt*9;
+          const a=Math.sin(f.walk)*0.6;
+          g.userData.legs[0].rotation.x=a;g.userData.legs[1].rotation.x=-a;
+          g.userData.arms[0].rotation.x=-a;g.userData.arms[1].rotation.x=a;
+        }else{f.state='wind';f.t=0.55;}
+      }else if(f.state==='wind'){
+        f.t-=dt;g.rotation.y=Math.atan2(dx,dz);
+        const k=1-Math.max(0,f.t)/0.55;
+        g.userData.arms[1].rotation.x=-2.2*k;g.userData.arms[0].rotation.x=0.4*k;
+        if(f.t<=0){
+          if(d<1.9&&Math.abs(dy)<1.6)hurtPlayer(10);
+          f.state='rec';f.t=0.55;
+        }
+      }else if(f.state==='rec'){
+        f.t-=dt;g.userData.arms[1].rotation.x=-0.6;
+        if(f.t<=0)f.state='chase';
+      }
+      // keep them from standing inside you
+      if(d<0.75&&d>0.001){const push=(0.75-d);P.pos.x-=dx/d*push*0.5;P.pos.z-=dz/d*push*0.5;}
+      const gy=groundAt(g.position.x,g.position.z,g.position.y+0.4);
+      g.position.y+=(gy-g.position.y)*Math.min(1,dt*8);
+    }
+  }
+
   // ================= Update =================
   const clock=new THREE.Clock();
   const stEl=$('st'),spEl=$('sp'),htEl=$('ht'),flEl=$('fl'),itEl=$('items');
-  let walkT=0,capeT=0,time=0;
+  let walkT=0,capeT=0,time=0,shake=0;
   function resize(){const w=wrap.clientWidth,h=wrap.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
   addEventListener('resize',resize);resize();
   const ORD=['Ground','1st','2nd','3rd','4th','5th','6th','7th','8th','9th','10th','11th'];
@@ -812,6 +902,13 @@
     const IN={f:keys.ArrowUp||keys.KeyW,b:keys.ArrowDown||keys.KeyS,l:keys.ArrowLeft||keys.KeyA,r:keys.ArrowRight||keys.KeyD};
     if(playing){if(IN.f)iz-=1;if(IN.b)iz+=1;if(IN.l)ix-=1;if(IN.r)ix+=1;}
     const sprint=playing&&(keys.ShiftLeft||keys.ShiftRight);
+    P.inv=Math.max(0,P.inv-dt);P.atkCd=Math.max(0,P.atkCd-dt);
+    if(attackQueued){attackQueued=false;strike();}
+    if(P.atkT>0){
+      P.atkT-=dt;
+      if(!P.hitDone&&P.atkT<0.26){P.hitDone=true;applyStrike();}
+      if(P.atkT<0)P.atkT=0;
+    }
     P.spaceT=keys.Space?(P.spaceT||0)+dt:0;
     const flyKey=playing&&keys.Space&&P.spaceT>0.18;
     const len=Math.hypot(ix,iz);
@@ -959,6 +1056,16 @@
       lh=-0.55+s2*0.5;rh=-0.55+s1*0.5;lk=0.85+Math.max(0,s1)*0.5;rk=0.85+Math.max(0,s2)*0.5;
       lan=ran=-0.3;lean=-0.14;twist=0;bob=0;}
     if(mission.carrying&&!P.climbing){la=ra=-0.95;le=re=1.0;}
+    if(P.atkT>0&&!P.climbing){
+      const k=1-P.atkT/0.42, pun=Math.sin(Math.min(1,k*1.6)*Math.PI);
+      if(P.combo===2){ // a kick to finish the three
+        rh=-1.45*pun;rk=Math.max(0,0.9-1.3*pun);lean=0.22*pun;la=0.5*pun;ra=-0.5*pun;
+      }else if(P.combo===1){ // left hook
+        la=-1.55*pun;le=0.25+0.9*(1-pun);ra=-0.35;re=1.1;twist=0.42*pun;lean=0.12*pun;
+      }else{ // right straight with the wrist blade
+        ra=-1.62*pun;re=0.18+1.0*(1-pun);la=-0.30;le=1.15;twist=-0.46*pun;lean=0.14*pun;
+      }
+    }
     if(dip>0&&P.onGround&&!P.climbing){
       lh=rh=-0.62*dip;lk=rk=1.85*dip;lan=ran=-0.95*dip;
       la=ra=-0.85*dip;le=re=1.0*dip;lean=0.42*dip;bob=-0.30*dip;twist=0;}
@@ -984,6 +1091,7 @@
       q.p.rotation.x+=(tx-q.p.rotation.x)*Math.min(1,dt*7);
       q.p.rotation.z+=(tz-q.p.rotation.z)*Math.min(1,dt*7);
     }
+    shake*=Math.max(0,1-dt*6);
     capeT+=dt;
     const cp=capeGeo.attributes.position,sp=Math.min(1,P.speed/11)+(P.flying?0.8:0)+(P.onGround||P.climbing?0:0.3);
     for(let i=0;i<cp.count;i++){const y=capeBase[i*3+1],t=-y,xx=capeBase[i*3];
@@ -1128,6 +1236,7 @@
     camD=d<camD?d:camD+Math.min(d-camD,0.14);
     const cy=Math.max(0.45,ty+uy*camD);
     camera.position.set(tx+ux*camD,cy,tz+uz*camD);
+    if(shake>0.001){camera.position.x+=(Math.random()-0.5)*shake;camera.position.y+=(Math.random()-0.5)*shake;camera.position.z+=(Math.random()-0.5)*shake;}
     camera.lookAt(tx,ty,tz);
     // at arm's length he fills the screen and you cannot see the room
     warrior.visible=camD>0.95;
@@ -1139,11 +1248,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
