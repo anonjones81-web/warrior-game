@@ -209,7 +209,7 @@
     for(const sx of [-1,1])for(const sz of [-1,1]){const w=new THREE.Mesh(carWheel,tyre);w.rotation.z=Math.PI/2;w.position.set(sx*0.95,0.34,sz*1.4);g.add(w);}
     g.position.set(x,0,z);const hd=alongZ?0:Math.PI/2;g.rotation.y=hd;scene.add(g);
     const col=alongZ?addCollider(x-0.95,x+0.95,0,1.5,z-2.15,z+2.15):addCollider(x-2.15,x+2.15,0,1.5,z-0.95,z+0.95);
-    cars.push({g,col,heading:hd,speed:0,wheels:g.children.slice(3)});
+    cars.push({g,col,heading:hd,speed:0,wheels:g.children.slice(3),max:19,rev:-7,acc:12,brk:16,steer:1.5,hw:0.95,hl:2.15,name:'car'});
   }
   [[5.2,34],[5.2,58],[-5.2,46],[-5.2,-38],[5.2,-62],[-5.2,-70]].forEach((c,i)=>car(c[0],c[1],true,i));
   [[34,5.2],[-30,-5.2],[62,-5.2],[-58,5.2]].forEach((c,i)=>car(c[0],c[1],false,i+2));
@@ -886,11 +886,11 @@
   function complete(){mission.phase='complete';$('donetime').textContent='Time taken: '+fmt(mission.t)+' · Checkpoints reached: '+mission.cps;$('done').style.display='flex';try{document.exitPointerLock();}catch(e){}}
 
   // ================= Driving =================
-  const CAR_W=0.95,CAR_L=2.15;
+  const CAR_W=0.95,CAR_L=2.15;   // the family car; a racing car carries its own
   function carBlocked(c,x,z,hd){
     // four corners of the body, so it cannot slide into a wall sideways
-    const cs=Math.cos(hd),sn=Math.sin(hd);
-    for(const p of [[CAR_W,CAR_L],[-CAR_W,CAR_L],[CAR_W,-CAR_L],[-CAR_W,-CAR_L],[0,CAR_L],[0,-CAR_L]]){
+    const cs=Math.cos(hd),sn=Math.sin(hd),W=c.hw||CAR_W,L=c.hl||CAR_L;
+    for(const p of [[W,L],[-W,L],[W,-L],[-W,-L],[0,L],[0,-L]]){
       const px=x+p[0]*cs+p[1]*sn, pz=z-p[0]*sn+p[1]*cs;
       const L=near(px,pz);
       for(let i=0;i<L.length;i++){const q=L[i];
@@ -926,9 +926,9 @@
     c.speed=0;
     // put the car's own solid shape back where it now stands
     const along=Math.abs(Math.cos(c.heading))>0.5;
-    const x=c.g.position.x,z=c.g.position.z;
-    if(along){c.col.x0=x-0.95;c.col.x1=x+0.95;c.col.z0=z-2.15;c.col.z1=z+2.15;}
-    else {c.col.x0=x-2.15;c.col.x1=x+2.15;c.col.z0=z-0.95;c.col.z1=z+0.95;}
+    const x=c.g.position.x,z=c.g.position.z,W=c.hw||0.95,L=c.hl||2.15;
+    if(along){c.col.x0=x-W;c.col.x1=x+W;c.col.z0=z-L;c.col.z1=z+L;}
+    else {c.col.x0=x-L;c.col.x1=x+L;c.col.z0=z-W;c.col.z1=z+W;}
     c.col.alive=true;gridAdd(c.col);
     P.car=null;warrior.visible=true;
   }
@@ -936,13 +936,15 @@
     const c=P.car;if(!c)return;
     const fwd=(keys.ArrowUp||keys.KeyW)?1:0, back=(keys.ArrowDown||keys.KeyS)?1:0;
     const steer=((keys.ArrowRight||keys.KeyD)?1:0)-((keys.ArrowLeft||keys.KeyA)?1:0);
-    const MAX=19, REV=-7;
-    if(fwd)c.speed+=12*dt; else if(back)c.speed-=16*dt; else c.speed*=Math.max(0,1-dt*0.9);
-    if(keys.Space)c.speed*=Math.max(0,1-dt*4.5);
+    const MAX=c.max, REV=c.rev;
+    if(fwd)c.speed+=c.acc*dt; else if(back)c.speed-=c.brk*dt; else c.speed*=Math.max(0,1-dt*0.9);
+    if(keys.Space)c.speed*=Math.max(0,1-dt*(c.name==='f1'?3.0:4.5));
     c.speed=Math.max(REV,Math.min(MAX,c.speed));
     if(Math.abs(c.speed)>0.2){
       const grip=Math.min(1,Math.abs(c.speed)/8);
-      c.heading-=steer*dt*1.5*grip*(c.speed<0?-1:1);
+      // a racing car is darty at low speed and calmer flat out
+      const fade=c.name==='f1'?Math.max(0.38,1-Math.abs(c.speed)/70):1;
+      c.heading-=steer*dt*c.steer*grip*fade*(c.speed<0?-1:1);
     }
     const nx=c.g.position.x+Math.sin(c.heading)*c.speed*dt;
     const nz=c.g.position.z+Math.cos(c.heading)*c.speed*dt;
@@ -973,6 +975,55 @@
     P.pos.set(c.g.position.x,0,c.g.position.z);P.onGround=true;P.vy=0;P.speed=Math.abs(c.speed);
     P.face=c.heading;
   }
+
+  // a single-seater, built the same way as everything else here
+  function makeF1(x,z,hd){
+    const g=new THREE.Group();
+    const paint=M(0x9c1322,0.3,0.55),dark=M(0x16181c,0.5,0.4),
+          carbon=M(0x25282e,0.35,0.6),trim=M(0xe8e4d8,0.4,0.3),
+          tyre2=M(0x121214,0.95,0.0),glass2=new THREE.MeshStandardMaterial({color:0x2a3340,roughness:0.15,metalness:0.7});
+    // chassis: a long low tub with a pointed nose
+    g.add(mesh(new THREE.BoxGeometry(0.72,0.30,3.6),paint,0,0.42,-0.15));
+    g.add(mesh(new THREE.BoxGeometry(0.46,0.20,1.5),paint,0,0.40,2.0));
+    g.add(mesh(new THREE.ConeGeometry(0.22,0.9,10),paint,0,0.40,3.0).rotateX(Math.PI/2));
+    // side pods
+    for(const sx of [-1,1]){
+      g.add(mesh(new THREE.BoxGeometry(0.52,0.42,1.9),paint,sx*0.62,0.42,-0.35));
+      g.add(mesh(new THREE.BoxGeometry(0.10,0.26,1.1),carbon,sx*0.90,0.52,-0.1));
+      g.add(mesh(new THREE.BoxGeometry(1.25,0.05,0.42),carbon,sx*0.95,0.20,0.95));   // bargeboard
+    }
+    // cockpit, halo and airbox
+    g.add(mesh(new THREE.BoxGeometry(0.50,0.26,0.86),dark,0,0.60,0.55));
+    g.add(mesh(new THREE.SphereGeometry(0.17,14,10),glass2,0,0.74,0.42,1,1,1.1));    // helmet
+    { const h=mesh(new THREE.TorusGeometry(0.33,0.035,8,18,Math.PI),carbon,0,0.78,0.5);
+      h.rotation.set(Math.PI/2,0,0);g.add(h);
+      g.add(mesh(new THREE.BoxGeometry(0.05,0.05,0.5),carbon,0,0.80,0.80)); }
+    g.add(mesh(new THREE.BoxGeometry(0.46,0.46,0.5),paint,0,0.86,-0.1));
+    g.add(mesh(new THREE.BoxGeometry(0.30,0.16,1.6),carbon,0,0.80,-0.95));           // engine cover
+    // wings
+    g.add(mesh(new THREE.BoxGeometry(1.75,0.05,0.46),trim,0,0.20,3.35));             // front wing
+    g.add(mesh(new THREE.BoxGeometry(1.75,0.05,0.28),paint,0,0.30,3.52));
+    for(const sx of [-1,1])g.add(mesh(new THREE.BoxGeometry(0.05,0.26,0.5),carbon,sx*0.85,0.30,3.35));
+    g.add(mesh(new THREE.BoxGeometry(1.15,0.05,0.62),trim,0,1.02,-2.25));            // rear wing
+    g.add(mesh(new THREE.BoxGeometry(1.15,0.05,0.34),paint,0,0.86,-2.3));
+    for(const sx of [-1,1])g.add(mesh(new THREE.BoxGeometry(0.05,0.42,0.7),carbon,sx*0.56,0.84,-2.25));
+    g.add(mesh(new THREE.BoxGeometry(0.42,0.04,0.9),carbon,0,0.18,-1.9));            // diffuser
+    // exposed wheels on suspension arms
+    const wheels=[];
+    for(const sx of [-1,1])for(const sz of [2.0,-1.55]){
+      const r=sz>0?0.34:0.40;
+      const w=mesh(new THREE.CylinderGeometry(r,r,0.38,18),tyre2,sx*0.92,r,sz);
+      w.rotation.z=Math.PI/2;g.add(w);wheels.push(w);
+      g.add(mesh(new THREE.CylinderGeometry(r*0.55,r*0.55,0.40,12),trim,sx*0.92,r,sz).rotateZ(Math.PI/2));
+      for(const ay of [0.20,0.46]){
+        const arm=mesh(new THREE.BoxGeometry(0.62,0.045,0.07),carbon,sx*0.5,ay,sz);g.add(arm);
+      }
+    }
+    g.position.set(x,0,z);g.rotation.y=hd;scene.add(g);
+    const col=addCollider(x-1.0,x+1.0,0,1.1,z-2.6,z+2.6);
+    cars.push({g,col,heading:hd,speed:0,wheels,max:56,rev:-6,acc:26,brk:30,steer:1.75,hw:1.0,hl:2.6,name:'f1'});
+  }
+  makeF1(-5.2,74,0);
 
   // ================= Grappling line =================
   const ropeMat=new THREE.MeshBasicMaterial({color:0xe8ecf2});
@@ -1866,7 +1917,7 @@
     $('timer').textContent=fmt(mission.t);
     $('timer').style.visibility=(mission.phase==='active'||mission.phase==='failed'||mission.phase==='complete')?'visible':'hidden';
     $('obj').style.display=(mission.phase==='active'||mission.phase==='failed')?'block':'none';
-    stEl.textContent=P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
+    stEl.textContent=(P.car&&P.car.name==='f1')?'Racing · '+Math.round(P.car.speed*3.6)+' km/h':P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
     spEl.textContent=P.speed.toFixed(1)+' m/s';htEl.textContent=P.pos.y.toFixed(1);
     flEl.textContent=mission.inside?(ORD[Math.max(0,Math.min(11,Math.floor((P.pos.y+0.3)/FH)))]):'–';
     itEl.textContent=(mission.hasExt?'\u{1F9EF} Extinguisher ':'')+(mission.carrying?'\u{1F9D1} Carrying '+mission.nCar:'')+(mission.nDel?' · Rescued '+mission.nDel+'/5':'');
