@@ -950,7 +950,12 @@
     const nz=c.g.position.z+Math.cos(c.heading)*c.speed*dt;
     if(carBlocked(c,nx,nz,c.heading)){
       if(Math.abs(c.speed)>7)shake=Math.max(shake,0.25);
-      c.speed*=-0.18;
+      // try sliding along whatever you hit before giving up the speed
+      const sx2=c.g.position.x+Math.sin(c.heading)*c.speed*dt*0.35;
+      const sz2=c.g.position.z+Math.cos(c.heading)*c.speed*dt*0.35;
+      if(!carBlocked(c,sx2,c.g.position.z,c.heading)){c.g.position.x=sx2;c.speed*=0.86;}
+      else if(!carBlocked(c,c.g.position.x,sz2,c.heading)){c.g.position.z=sz2;c.speed*=0.86;}
+      else c.speed*=0.1;
     }else{c.g.position.x=nx;c.g.position.z=nz;}
     c.g.rotation.y=c.heading;
     for(const w of c.wheels)if(w.rotation)w.rotation.x-=c.speed*dt*2.6;
@@ -972,8 +977,113 @@
         }
       }
     }
+    c.g.position.x=Math.max(-238,Math.min(238,c.g.position.x));
+    c.g.position.z=Math.max(-238,Math.min(238,c.g.position.z));
     P.pos.set(c.g.position.x,0,c.g.position.z);P.onGround=true;P.vy=0;P.speed=Math.abs(c.speed);
     P.face=c.heading;
+  }
+
+  // ================= Racing circuit =================
+  const TRACK={cx:-145,cz:145,W:18,pts:[],len:0,line:null,lap:0,lapT:0,best:0,armed:false};
+  (function buildTrack(){
+    const N=132,T=TRACK;
+    for(let i=0;i<N;i++){
+      const t=i/N*Math.PI*2;
+      const r=1+0.17*Math.sin(t*3+0.4)+0.09*Math.sin(t*2+1.1);
+      T.pts.push(new V3(T.cx+Math.sin(t)*72*r,0,T.cz+Math.cos(t)*66*r));
+    }
+    const asphalt=new THREE.MeshStandardMaterial({color:0x33363b,roughness:0.95,metalness:0,side:THREE.DoubleSide});
+    const paint=new THREE.MeshStandardMaterial({color:0xe9e9e4,roughness:0.9,side:THREE.DoubleSide});
+    const kerbA=new THREE.MeshStandardMaterial({color:0xc0352f,roughness:0.9});
+    const kerbB=new THREE.MeshStandardMaterial({color:0xe8e8e2,roughness:0.9});
+    const barrierM=new THREE.MeshStandardMaterial({color:0xb9bec6,roughness:0.6,metalness:0.4});
+    const pos=[],idx=[],lpos=[],lidx=[];
+    const kerbBoxes=[],barBoxes=[];
+    const half=T.W/2;
+    for(let i=0;i<N;i++){
+      const a=T.pts[i],b=T.pts[(i+1)%N];
+      const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;
+      T.len+=l;
+      const nx=-dz/l,nz=dx/l;                       // left normal
+      const base=pos.length/3;
+      pos.push(a.x+nx*half,0.04,a.z+nz*half, a.x-nx*half,0.04,a.z-nz*half,
+               b.x+nx*half,0.04,b.z+nz*half, b.x-nx*half,0.04,b.z-nz*half);
+      idx.push(base,base+1,base+2, base+1,base+3,base+2);
+      // white edge lines
+      for(const sgn of [1,-1]){
+        const o=half-0.5,w=0.22,bb=lpos.length/3;
+        lpos.push(a.x+nx*(o*sgn+w)*1,0.055,a.z+nz*(o*sgn+w),
+                  a.x+nx*(o*sgn-w),0.055,a.z+nz*(o*sgn-w),
+                  b.x+nx*(o*sgn+w),0.055,b.z+nz*(o*sgn+w),
+                  b.x+nx*(o*sgn-w),0.055,b.z+nz*(o*sgn-w));
+        lidx.push(bb,bb+1,bb+2, bb+1,bb+3,bb+2);
+      }
+      // kerbs, alternating, just outside the white line
+      if(i%2===0)for(const sgn of [1,-1]){
+        const o=half+0.7;
+        kerbBoxes.push([(a.x+b.x)/2+nx*o*sgn,(a.z+b.z)/2+nz*o*sgn,i%4===0]);
+      }
+      // barriers outside those
+      for(const sgn of [1,-1]){
+        const o=half+5.0,mx=(a.x+b.x)/2+nx*o*sgn,mz=(a.z+b.z)/2+nz*o*sgn;
+        barBoxes.push([mx,mz]);
+        addCollider(mx-1.9,mx+1.9,0,1.05,mz-1.9,mz+1.9);
+      }
+    }
+    const mk=(p,ix,m)=>{const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(ix);g.computeVertexNormals();
+      const o=new THREE.Mesh(g,m);o.receiveShadow=true;scene.add(o);return o;};
+    mk(pos,idx,asphalt);mk(lpos,lidx,paint);
+    // kerbs and barriers as two batched objects
+    const kg=new THREE.InstancedMesh(unit,kerbA,kerbBoxes.filter(k=>k[2]).length);
+    const kg2=new THREE.InstancedMesh(unit,kerbB,kerbBoxes.filter(k=>!k[2]).length);
+    const mt=new THREE.Matrix4();let i1=0,i2=0;
+    for(const k of kerbBoxes){
+      mt.makeScale(2.2,0.10,2.2);mt.setPosition(k[0],0.05,k[1]);
+      if(k[2])kg.setMatrixAt(i1++,mt);else kg2.setMatrixAt(i2++,mt);
+    }
+    kg.instanceMatrix.needsUpdate=true;kg2.instanceMatrix.needsUpdate=true;
+    kg.receiveShadow=kg2.receiveShadow=true;kg.frustumCulled=kg2.frustumCulled=false;
+    scene.add(kg);scene.add(kg2);
+    const bm2=new THREE.InstancedMesh(unit,barrierM,barBoxes.length);
+    for(let i=0;i<barBoxes.length;i++){mt.makeScale(3.8,1.05,3.8);mt.setPosition(barBoxes[i][0],0.52,barBoxes[i][1]);bm2.setMatrixAt(i,mt);}
+    bm2.instanceMatrix.needsUpdate=true;bm2.castShadow=true;bm2.receiveShadow=true;bm2.frustumCulled=false;scene.add(bm2);
+    // start and finish
+    const a=T.pts[0],b=T.pts[1];
+    const dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;
+    T.line={x:a.x,z:a.z,fx:dx/l,fz:dz/l,nx:-dz/l,nz:dx/l};
+    for(let i=0;i<10;i++)for(let j=0;j<2;j++){
+      if((i+j)%2)continue;
+      const o=(i-4.5)*1.5,q=mesh(new THREE.BoxGeometry(1.5,0.02,1.5),kerbB,
+        a.x+T.line.nx*o+T.line.fx*(j*1.5),0.07,a.z+T.line.nz*o+T.line.fz*(j*1.5));
+      q.receiveShadow=true;
+    }
+    for(const sgn of [1,-1]){
+      const px=a.x+T.line.nx*(half+1.2)*sgn,pz=a.z+T.line.nz*(half+1.2)*sgn;
+      mesh(new THREE.CylinderGeometry(0.16,0.18,7,10),barrierM,px,3.5,pz).castShadow=true;
+    }
+    { const g2=mesh(new THREE.BoxGeometry(T.W+3,0.6,0.6),new THREE.MeshStandardMaterial({color:0x1b2740,roughness:0.6}),
+        a.x,7.1,a.z);g2.rotation.y=Math.atan2(T.line.nx,T.line.nz)+Math.PI/2;g2.castShadow=true; }
+  })();
+  function trackTick(dt){
+    const T=TRACK,c=P.car;
+    if(!c){T.armed=false;return;}
+    T.lapT+=dt;
+    const L=T.line,dx=c.g.position.x-L.x,dz=c.g.position.z-L.z;
+    const d=Math.hypot(dx,dz);
+    // crossing the line: close to it, pointing the right way, and not twice in a row
+    const goingRight=(Math.sin(c.heading)*L.fx+Math.cos(c.heading)*L.fz)>0.2;
+    if(d>22)T.armed=true;
+    if(d<11&&goingRight&&T.armed&&c.speed>2){
+      T.armed=false;
+      if(T.lap>0){
+        const best=(!T.best||T.lapT<T.best);
+        if(best)T.best=T.lapT;
+        toast('Lap '+T.lap+': '+T.lapT.toFixed(1)+'s'+(best?' — best yet':''),2600);
+      }else toast('Timing started — cross the line again for a lap.',2200);
+      T.lap++;T.lapT=0;
+    }
+    if(d>420){T.lap=0;T.lapT=0;T.armed=false;}
   }
 
   // a single-seater, built the same way as everything else here
@@ -1023,7 +1133,8 @@
     const col=addCollider(x-1.0,x+1.0,0,1.1,z-2.6,z+2.6);
     cars.push({g,col,heading:hd,speed:0,wheels,max:56,rev:-6,acc:26,brk:30,steer:1.75,hw:1.0,hl:2.6,name:'f1'});
   }
-  makeF1(-5.2,74,0);
+  { const T=TRACK,N=T.pts.length,a=T.pts[N-4],b=T.pts[N-3];
+    makeF1(a.x,a.z,Math.atan2(b.x-a.x,b.z-a.z)); }
 
   // ================= Grappling line =================
   const ropeMat=new THREE.MeshBasicMaterial({color:0xe8ecf2});
@@ -1917,7 +2028,7 @@
     $('timer').textContent=fmt(mission.t);
     $('timer').style.visibility=(mission.phase==='active'||mission.phase==='failed'||mission.phase==='complete')?'visible':'hidden';
     $('obj').style.display=(mission.phase==='active'||mission.phase==='failed')?'block':'none';
-    stEl.textContent=(P.car&&P.car.name==='f1')?'Racing · '+Math.round(P.car.speed*3.6)+' km/h':P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
+    stEl.textContent=(P.car&&P.car.name==='f1')?('Racing · '+Math.round(P.car.speed*3.6)+' km/h'+(TRACK.lap?' · lap '+TRACK.lap+' '+TRACK.lapT.toFixed(1)+'s'+(TRACK.best?' · best '+TRACK.best.toFixed(1)+'s':''):'')):P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
     spEl.textContent=P.speed.toFixed(1)+' m/s';htEl.textContent=P.pos.y.toFixed(1);
     flEl.textContent=mission.inside?(ORD[Math.max(0,Math.min(11,Math.floor((P.pos.y+0.3)/FH)))]):'–';
     itEl.textContent=(mission.hasExt?'\u{1F9EF} Extinguisher ':'')+(mission.carrying?'\u{1F9D1} Carrying '+mission.nCar:'')+(mission.nDel?' · Rescued '+mission.nDel+'/5':'');
@@ -2013,11 +2124,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);trackTick(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,shoot,reload,startDodge,fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,shoot,reload,startDodge,TRACK,trackTick,carBlockedAt:(c,x,z,h)=>carBlocked(c,x,z,h),fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
