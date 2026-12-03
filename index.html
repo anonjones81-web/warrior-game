@@ -1893,6 +1893,84 @@
     }
   }
 
+  // ================= The rest of the thousand =================
+  // Twelve people, fully jointed, cost ten draw calls each. A thousand of those is
+  // ten thousand draw calls and no frame rate. So the other 988 are one geometry,
+  // drawn in a single instanced call, with their walk faked by the instance matrix.
+  const CROWD_N=988;
+  function mergedPerson(){
+    const parts=[];
+    const add=(geo,x,y,z,sx,sy,sz)=>{
+      geo.scale(sx===undefined?1:sx,sy===undefined?1:sy,sz===undefined?1:sz);
+      geo.translate(x,y,z);parts.push(geo.toNonIndexed());
+    };
+    add(new THREE.SphereGeometry(0.115,8,6),0,1.62,0);          // head
+    add(new THREE.BoxGeometry(0.40,0.56,0.24),0,1.22,0);        // torso
+    add(new THREE.BoxGeometry(0.15,0.46,0.17),-0.11,0.70,0);    // legs
+    add(new THREE.BoxGeometry(0.15,0.46,0.17),0.11,0.70,0);
+    add(new THREE.BoxGeometry(0.12,0.45,0.14),-0.26,1.20,0);    // arms
+    add(new THREE.BoxGeometry(0.12,0.45,0.14),0.26,1.20,0);
+    add(new THREE.BoxGeometry(0.19,0.10,0.26),-0.11,0.44,0.03); // feet
+    add(new THREE.BoxGeometry(0.19,0.10,0.26),0.11,0.44,0.03);
+    let n=0;for(const p of parts)n+=p.attributes.position.count;
+    const pos=new Float32Array(n*3),nor=new Float32Array(n*3);
+    let o=0;
+    for(const p of parts){
+      pos.set(p.attributes.position.array,o*3);
+      nor.set(p.attributes.normal.array,o*3);
+      o+=p.attributes.position.count;
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+    return g;
+  }
+  const crowdGeo=mergedPerson();
+  const crowdMat=new THREE.MeshStandardMaterial({roughness:0.85,metalness:0.04});
+  const crowdMesh=new THREE.InstancedMesh(crowdGeo,crowdMat,CROWD_N);
+  crowdMesh.castShadow=true;crowdMesh.receiveShadow=true;crowdMesh.frustumCulled=false;
+  crowdMesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(CROWD_N*3),3);
+  scene.add(crowdMesh);
+  const crowd=[];
+  const CROWD_COLS=[[0.14,0.22,0.42],[0.18,0.29,0.48],[0.11,0.17,0.34],[0.21,0.26,0.40]];
+  for(let i=0;i<CROWD_N;i++){
+    const c=CROWD_COLS[i%CROWD_COLS.length];
+    crowdMesh.setColorAt(i,new THREE.Color(c[0],c[1],c[2]));
+    // a rank-and-file position behind the leaders, in widening rows
+    const row=Math.floor(i/26), col=(i%26)-12.5;
+    crowd.push({x:START.x+col*1.15,y:0,z:START.z+8+row*1.25,
+                side:col*1.15,back:-(9+row*1.25),
+                ph:Math.random()*6.28,sp:0.92+Math.random()*0.22,gy:0});
+  }
+  const crowdM=new THREE.Matrix4(),crowdQ=new THREE.Quaternion(),crowdV=new THREE.Vector3(),crowdS=new THREE.Vector3(1,1,1);
+  let crowdSlice=0;
+  function updateCrowd(dt){
+    const cs=Math.cos(P.face),sn=Math.sin(P.face);
+    // ground height is the expensive part, so each person re-checks it every eighth frame
+    const slice=crowdSlice=(crowdSlice+1)%8;
+    for(let i=0;i<CROWD_N;i++){
+      const c=crowd[i];
+      const tx=P.pos.x+c.side*cs+c.back*sn, tz=P.pos.z-c.side*sn+c.back*cs;
+      const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz);
+      if(d>0.4){
+        const sp=Math.min(13,3.0+d*0.42)*c.sp*dt;
+        c.x+=dx/d*sp;c.z+=dz/d*sp;
+        c.ph+=dt*Math.min(13,4+d);
+      }
+      if(d>90){c.x=tx;c.z=tz;}
+      if(i%8===slice)c.gy=groundAt(c.x,c.z,c.y+0.6);
+      c.y+=(c.gy-c.y)*Math.min(1,dt*8);
+      // the walk is faked: a bob, a lean and a little sway, all in the instance matrix
+      const moving=d>0.5, b=moving?Math.abs(Math.sin(c.ph))*0.07:0;
+      crowdQ.setFromEuler(new THREE.Euler(moving?Math.sin(c.ph*2)*0.05+0.07:0,Math.atan2(dx,dz),moving?Math.sin(c.ph)*0.06:0));
+      crowdV.set(c.x,c.y+b,c.z);
+      crowdM.compose(crowdV,crowdQ,crowdS);
+      crowdMesh.setMatrixAt(i,crowdM);
+    }
+    crowdMesh.instanceMatrix.needsUpdate=true;
+    if(crowdMesh.instanceColor)crowdMesh.instanceColor.needsUpdate=true;
+  }
+
   // ================= Update =================
   const clock=new THREE.Clock();
   const stEl=$('st'),spEl=$('sp'),htEl=$('ht'),flEl=$('fl'),itEl=$('items');
@@ -2346,11 +2424,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateTeam(dt);trackTick(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateTeam(dt);updateCrowd(dt);trackTick(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateTeam(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,team,updateTeam,shoot,reload,startDodge,flyers,boardFlyer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),leaveFlyer,nearestFlyer,TRACK,trackTick,carBlockedAt:(c,x,z,h)=>carBlocked(c,x,z,h),fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateTeam(dt);updateCrowd(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,team,crowd,crowdMesh,updateTeam,updateCrowd,shoot,reload,startDodge,flyers,boardFlyer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),leaveFlyer,nearestFlyer,TRACK,trackTick,carBlockedAt:(c,x,z,h)=>carBlocked(c,x,z,h),fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
