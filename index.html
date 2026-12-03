@@ -34,11 +34,12 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 42: jet</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 43: bigger city</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
-    Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>\n    G fires the rope &nbsp; V recentres the view &nbsp; Left click or Q to strike &nbsp; Right click or X to shoot &nbsp; Z reload<br>
+    Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
+    G fires the rope &nbsp; V recentres the view &nbsp; Left click or Q to strike &nbsp; Right click or X to shoot &nbsp; Z reload<br>
     E by a car to drive it &nbsp; E by the jet, the helicopter, the dragon, the hoverboard, the balloon or the glider to fly it
   </div>
   <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Rounds: <span id="ammo">12 / 12</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
@@ -154,7 +155,7 @@
     return c;}
   const roadMatArm=new THREE.MeshStandardMaterial({map:mkTex(roadCanvas(true),1,1),roughness:0.9,metalness:0});
   const roadMatPlain=new THREE.MeshStandardMaterial({map:mkTex(roadCanvas(false),1,1),roughness:0.9,metalness:0});
-  const ARM0=7,ARM1=130,ARML=ARM1-ARM0;
+  const ARM0=7,ARM1=212,ARML=ARM1-ARM0;
   roadMatArm.map.repeat.set(1,ARML/18);
   function arm(rotY,sign){const grp=new THREE.Group();grp.rotation.y=rotY;
     const m=new THREE.Mesh(new THREE.PlaneGeometry(14,ARML),roadMatArm);m.rotation.x=-Math.PI/2;m.position.set(0,0.02,sign*(ARM0+ARML/2));m.receiveShadow=true;grp.add(m);
@@ -192,7 +193,7 @@
     const h=new THREE.Mesh(headGeo,lampMat);h.position.set(x+dx*1.7,6.92,z+dz*1.7);if(dz!==0)h.rotation.y=Math.PI/2;scene.add(h);
     addCollider(x-0.15,x+0.15,0,7,z-0.15,z+0.15);
   }
-  for(const sd of [-1,1])for(const t of [20,50,80,110])for(const sg of [-1,1]){
+  for(const sd of [-1,1])for(const t of [20,50,80,110,140,170,200])for(const sg of [-1,1]){
     lamp(sd*8.8,sg*t,-sd,0);   // along the north-south road
     lamp(sg*t,sd*8.8,0,-sd);   // along the east-west road
   }
@@ -213,6 +214,8 @@
   }
   [[5.2,34],[5.2,58],[-5.2,46],[-5.2,-38],[5.2,-62],[-5.2,-70]].forEach((c,i)=>car(c[0],c[1],true,i));
   [[34,5.2],[-30,-5.2],[62,-5.2],[-58,5.2]].forEach((c,i)=>car(c[0],c[1],false,i+2));
+  [[5.2,102],[-5.2,126],[5.2,-118],[-5.2,-150],[5.2,166],[-5.2,-186]].forEach((c,i)=>car(c[0],c[1],true,i+1));
+  [[108,-5.2],[-126,5.2],[150,5.2],[-168,-5.2]].forEach((c,i)=>car(c[0],c[1],false,i));
 
   // ---------- building facades ----------
   const BAY=3.6,KINDS=['concrete','brick','glass','stone','concrete','glass'];
@@ -321,29 +324,27 @@
     if(hollow){
       const rm=roofMat(w,d);
       for(const s of [1,-1]){ // x-facing walls (full height, full depth)
-        const mats=[gIn,gIn,gIn,gIn,gIn,gIn];mats[s>0?0:1]=sx;
         const x0=s>0?cx+w/2-WT:cx-w/2,x1=s>0?cx+w/2:cx-w/2+WT;
-        wbox(x0,x1,0,h,cz-d/2,cz+d/2,mats);
+        wbox(x0,x1,0,h,cz-d/2,cz+d/2,sx);
       }
       for(const s of [1,-1]){ // z-facing walls with a doorway
-        const mats=[gIn,gIn,gIn,gIn,gIn,gIn];mats[s>0?4:5]=sz;
         const z0=s>0?cz+d/2-WT:cz-d/2,z1=s>0?cz+d/2:cz-d/2+WT;
-        wbox(cx-w/2,cx-DW,0,h,z0,z1,mats);
-        wbox(cx+DW,cx+w/2,0,h,z0,z1,mats);
-        wbox(cx-DW,cx+DW,DH,h,z0,z1,mats);
+        wbox(cx-w/2,cx-DW,0,h,z0,z1,sz);
+        wbox(cx+DW,cx+w/2,0,h,z0,z1,sz);
+        wbox(cx-DW,cx+DW,DH,h,z0,z1,sz);
         const dm=boxMesh(cx-DW+0.06,cx+DW-0.06,0,DH,z0+0.14,z1-0.14,gGlassDoor,false);
         addCollider(cx-DW+0.06,cx+DW-0.06,0,DH,z0+0.14,z1-0.14,{breakable:true,kind:'glass',door:true,mesh:dm});
       }
-      const rs=new THREE.Mesh(unit,[gIn,gIn,rm,gIn,gIn,gIn]);rs.scale.set(w,0.35,d);rs.position.set(cx,h-0.175,cz);rs.castShadow=true;rs.receiveShadow=true;scene.add(rs);
+      const rs=new THREE.Mesh(unit,rm);rs.scale.set(w,0.35,d);rs.position.set(cx,h-0.175,cz);rs.castShadow=true;rs.receiveShadow=true;scene.add(rs);
       interior(cx,cz,w,d,h);HOLLOW.push({cx,cz,w,d,h});
     }else{
       const m=new THREE.Mesh(unit,[sx,sx,roofMat(w,d),darkMat,sz,sz]);m.scale.set(w,h,d);m.position.set(cx,y0+h/2,cz);m.castShadow=true;m.receiveShadow=true;scene.add(m);
       addCollider(cx-w/2,cx+w/2,y0,y0+h,cz-d/2,cz+d/2);
     }
     const tier=!opt.tier&&h>26&&rnd()>0.35;
-    if(tier){building(cx,cz,w*0.62,d*0.62,5+rnd()*8,{kind:kind,y0:y0+h,tier:true});}
-    else roofDetails(cx,cz,w,d,y0+h);
-    if(y0===0){ // shopfront band at street level
+    if(tier){building(cx,cz,w*0.62,d*0.62,5+rnd()*8,{kind:kind,y0:y0+h,tier:true,plain:opt.plain});}
+    else if(!opt.plain)roofDetails(cx,cz,w,d,y0+h);
+    if(y0===0&&!opt.plain){ // shopfront band at street level
       const sf=new THREE.MeshStandardMaterial({color:0x1b2a36,roughness:0.15,metalness:0.7,transparent:true,opacity:0.92});
       const awMat=new THREE.MeshStandardMaterial({color:[0x8e2b2b,0x2b5a8e,0x2b7a4a,0x7a5a2b][Math.floor(rnd()*4)],roughness:0.9});
       const segs=hollow?[[-w/2+0.6,-DW-0.1],[DW+0.1,w/2-0.6]]:[[-w/2+0.6,w/2-0.6]];
@@ -352,12 +353,16 @@
         const aw=new THREE.Mesh(unit,awMat);aw.scale.set(sw,0.12,1.1);aw.position.set(gc,2.7,cz+s*(d/2+0.55));aw.rotation.x=-s*0.25;scene.add(aw);}
     }
   }
-  for(const sx of [-1,1])for(const sz of [-1,1])for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+  for(const sx of [-1,1])for(const sz of [-1,1])for(let i=0;i<5;i++)for(let j=0;j<5;j++){
     const cx=sx*(18+i*20),cz=sz*(18+j*20);
     if(sx===1&&sz===-1&&i===0&&j===0)continue;
-    building(cx,cz,12+rnd()*4,12+rnd()*4,8+rnd()*28);
+    // the outer blocks get the same shells without the street-level clutter,
+    // which keeps the draw calls down where you rarely stand
+    building(cx,cz,12+rnd()*4,12+rnd()*4,8+rnd()*28,{plain:Math.max(i,j)>=3});
   }
   building(-58,58,12,12,48,{kind:'glass'});
+  building(98,-98,14,14,54,{kind:'glass'});
+  building(-98,-78,13,13,44,{kind:'brick'});
   flushInst(slabBoxes,gSlab,true);flushInst(stepBoxes,gStep,false);flushInst(floorBoxes,gFloor,false);flushInst(lampBoxes,gLamp,false);
 
   // ================= Mission building (12 floors) =================
