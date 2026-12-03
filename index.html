@@ -34,12 +34,12 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 41: no team</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 42: jet</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>\n    G fires the rope &nbsp; V recentres the view &nbsp; Left click or Q to strike &nbsp; Right click or X to shoot &nbsp; Z reload<br>
-    E by a car to drive it &nbsp; E by the helicopter, the dragon, the hoverboard, the balloon or the hang glider to fly it
+    E by a car to drive it &nbsp; E by the jet, the helicopter, the dragon, the hoverboard, the balloon or the glider to fly it
   </div>
   <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Rounds: <span id="ammo">12 / 12</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
@@ -1197,6 +1197,50 @@
     return addFlyer(g,{kind:'glider',label:'the hang glider',hw:1.2,hh:2.6,hl:2.6,
       climb:0,sink:0,speed:27,turn:0.85,hover:false,ceiling:300,saddle:new V3(0,1.25,-0.25),ride:'hang'});
   }
+  function makeJet(x,y,z,hd){
+    const g=new THREE.Group();
+    const skin=M(0x5c6773,0.42,0.72),dark=M(0x1d2026,0.5,0.6),
+          trimJ=M(0x9aa6b4,0.35,0.85),
+          glass3=new THREE.MeshStandardMaterial({color:0x2d3b4d,roughness:0.08,metalness:0.75,transparent:true,opacity:0.72});
+    // fuselage
+    g.add(mesh(new THREE.CylinderGeometry(0.62,0.52,7.4,16),skin,0,1.5,-0.4).rotateX(Math.PI/2));
+    g.add(mesh(new THREE.ConeGeometry(0.62,2.6,16),skin,0,1.5,4.6).rotateX(Math.PI/2));
+    g.add(mesh(new THREE.ConeGeometry(0.10,0.9,8),dark,0,1.5,6.2).rotateX(Math.PI/2));   // pitot
+    // delta wings
+    for(const sx of [-1,1]){
+      const sh=new THREE.Shape();
+      sh.moveTo(0,1.6);sh.lineTo(sx*4.9,-2.5);sh.lineTo(sx*4.9,-3.4);sh.lineTo(0,-2.6);
+      const w=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:0.14,bevelEnabled:false}),skin);
+      w.rotation.x=Math.PI/2;w.position.set(0,1.42,0);w.castShadow=true;g.add(w);
+      // tail fin
+      const f=new THREE.Shape();
+      f.moveTo(0,-2.2);f.lineTo(0,-3.4);f.lineTo(sx*0.1,-3.4);f.lineTo(sx*0.1,-2.2);
+      g.add(mesh(new THREE.BoxGeometry(0.1,1.5,1.5),trimJ,sx*0.55,2.3,-2.9).rotateX(0.25));
+      // intake
+      g.add(mesh(new THREE.BoxGeometry(0.55,0.62,2.2),dark,sx*0.78,1.3,1.1));
+      g.add(mesh(new THREE.BoxGeometry(0.18,0.5,0.1),dark,sx*0.78,1.3,2.2));
+    }
+    // canopy
+    { const c=mesh(new THREE.SphereGeometry(0.52,18,12,0,Math.PI*2,0,Math.PI*0.62),glass3,0,1.82,2.1,1,1,2.1);
+      c.rotation.x=0.12;g.add(c); }
+    g.add(mesh(new THREE.BoxGeometry(0.34,0.3,0.5),dark,0,1.78,1.5));
+    // exhaust and burner
+    g.add(mesh(new THREE.CylinderGeometry(0.56,0.62,0.7,16),dark,0,1.5,-4.2).rotateX(Math.PI/2));
+    const burner=mesh(new THREE.ConeGeometry(0.46,2.6,12),
+      new THREE.MeshBasicMaterial({color:0x7fb6ff,transparent:true,opacity:0.8}),0,1.5,-5.6);
+    burner.rotation.x=-Math.PI/2;burner.visible=false;burner.castShadow=false;g.add(burner);
+    // gear
+    for(const p of [[0,0,3.2],[-1.1,0,-0.6],[1.1,0,-0.6]]){
+      g.add(mesh(new THREE.CylinderGeometry(0.07,0.07,1.1,8),dark,p[0],0.72,p[2]));
+      const w=mesh(new THREE.CylinderGeometry(0.26,0.26,0.16,12),dark,p[0],0.26,p[2]);w.rotation.z=Math.PI/2;g.add(w);
+    }
+    g.position.set(x,y,z);g.rotation.y=hd;scene.add(g);
+    const f=addFlyer(g,{kind:'jet',label:'the jet',hw:2.0,hh:2.6,hl:4.2,
+      climb:0,sink:0,speed:140,turn:0.95,hover:false,jet:true,ceiling:900,
+      saddle:new V3(0,1.55,1.9),ride:'sit',stall:38,thr:0});
+    f.burner=burner;return f;
+  }
+  makeJet(-5.2,0,86,Math.PI);
   makeHoverboard(6.5,0,18,Math.PI);
   makeBalloon(-118,0,-96,0);
   makeGlider(BC.x,FLOORS*FH+0.4,BC.z+9.2,0);   // poised off the roof edge, ready to launch     // on the roof, ready to launch
@@ -1255,23 +1299,36 @@
     f.roll+=((rt-lf)*0.42-f.roll)*dt*2.5;
     f.heading-=(rt-lf)*dt*f.turn;
     let vyT;
-    if(f.hover){
+    if(f.jet){
+      f.thr=Math.max(0,Math.min(1,f.thr+(rise?dt*0.55:0)-(drop?dt*0.75:0)));
+      const target=f.thr*f.speed;
+      const cur=Math.hypot(f.vx,f.vz);
+      f.jspeed=(f.jspeed===undefined?0:f.jspeed)+(target-(f.jspeed===undefined?cur:f.jspeed))*dt*0.35;
+      const fast=f.jspeed;
+      vyT=Math.sin(-f.pitch)*fast*0.85-Math.max(0,(f.stall-fast))*1.1;
+      if(f.burner)f.burner.visible=f.thr>0.55&&f.airborne;
+    }else if(f.hover){
       vyT=(rise?f.climb:0)-(drop?f.sink:0)-(rise||drop?0:0.6);
     }else{
       // a glider trades height for speed: nose down to go faster, level out to sink slowly
       const fast=Math.hypot(f.vx,f.vz);
       vyT=-3.0+Math.sin(-f.pitch)*18-Math.max(0,(12-fast))*0.35;
     }
-    f.vy+=(vyT-f.vy)*dt*2.2;
-    const push=f.hover? -f.pitch*f.speed*2.2 : f.speed*(0.55+Math.max(0,-f.pitch)*1.3);
+    if(f.jet){
+      const gyNow=groundAt(f.g.position.x,f.g.position.z,f.y+0.8);
+      // wheels stay down until it has the speed and you pull the nose up
+      if(f.y<=gyNow+0.05&&!((f.jspeed||0)>f.stall&&f.pitch<-0.06))vyT=Math.min(0,vyT);
+    }
+    f.vy+=(vyT-f.vy)*dt*(f.jet?1.8:2.2);
+    const push=f.jet? f.jspeed : (f.hover? -f.pitch*f.speed*2.2 : f.speed*(0.55+Math.max(0,-f.pitch)*1.3));
     const tvx=Math.sin(f.heading)*push,tvz=Math.cos(f.heading)*push;
-    f.vx+=(tvx-f.vx)*dt*(f.hover?1.6:0.9);f.vz+=(tvz-f.vz)*dt*(f.hover?1.6:0.9);
+    f.vx+=(tvx-f.vx)*dt*(f.jet?1.8:(f.hover?1.6:0.9));f.vz+=(tvz-f.vz)*dt*(f.jet?1.8:(f.hover?1.6:0.9));
     let nx=f.g.position.x+f.vx*dt, nz=f.g.position.z+f.vz*dt, ny=f.y+f.vy*dt;
     nx=Math.max(-238,Math.min(238,nx));nz=Math.max(-238,Math.min(238,nz));
     const gy=groundAt(nx,nz,ny+0.8);
     if(ny<=gy){ny=gy;f.vy=0;f.airborne=false;
-      f.vx*=Math.max(0,1-dt*(f.hover?2.5:1.1));f.vz*=Math.max(0,1-dt*(f.hover?2.5:1.1));
-      f.pitch*=0.86;f.roll*=0.86;}
+      if(!f.jet){f.vx*=Math.max(0,1-dt*(f.hover?2.5:1.1));f.vz*=Math.max(0,1-dt*(f.hover?2.5:1.1));}
+      f.pitch*=0.86;f.roll*=f.jet?0.5:0.86;}
     else f.airborne=true;
     if(ny>f.ceiling){ny=f.ceiling;f.vy=Math.min(0,f.vy);}
     if(flyerBlocked(f,nx,ny,nz,f.heading)){nx=f.g.position.x;nz=f.g.position.z;f.vx*=-0.1;f.vz*=-0.1;
@@ -2179,7 +2236,7 @@
     $('timer').textContent=fmt(mission.t);
     $('timer').style.visibility=(mission.phase==='active'||mission.phase==='failed'||mission.phase==='complete')?'visible':'hidden';
     $('obj').style.display=(mission.phase==='active'||mission.phase==='failed')?'block':'none';
-    stEl.textContent=P.flyer?(P.flyer.airborne?'Flying '+P.flyer.label:P.flyer.label[0].toUpperCase()+P.flyer.label.slice(1)+' on the ground'):(P.car&&P.car.name==='f1')?('Racing · '+Math.round(P.car.speed*3.6)+' km/h'+(TRACK.lap?' · lap '+TRACK.lap+' '+TRACK.lapT.toFixed(1)+'s'+(TRACK.best?' · best '+TRACK.best.toFixed(1)+'s':''):'')):P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
+    stEl.textContent=(P.flyer&&P.flyer.jet)?((P.flyer.airborne?'Airborne':'On the runway')+' · '+Math.round((P.flyer.jspeed||0)*3.6)+' km/h · throttle '+Math.round(P.flyer.thr*100)+'%'):P.flyer?(P.flyer.airborne?'Flying '+P.flyer.label:P.flyer.label[0].toUpperCase()+P.flyer.label.slice(1)+' on the ground'):(P.car&&P.car.name==='f1')?('Racing · '+Math.round(P.car.speed*3.6)+' km/h'+(TRACK.lap?' · lap '+TRACK.lap+' '+TRACK.lapT.toFixed(1)+'s'+(TRACK.best?' · best '+TRACK.best.toFixed(1)+'s':''):'')):P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.rope?'On the rope':P.dragon?(P.dragon.airborne?'Riding the dragon':'Dragon on the ground'):P.heli?(P.heli.airborne?'Flying the helicopter':'Helicopter on the ground'):P.car?'Driving':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
     spEl.textContent=P.speed.toFixed(1)+' m/s';htEl.textContent=P.pos.y.toFixed(1);
     flEl.textContent=mission.inside?(ORD[Math.max(0,Math.min(11,Math.floor((P.pos.y+0.3)/FH)))]):'–';
     itEl.textContent=(mission.hasExt?'\u{1F9EF} Extinguisher ':'')+(mission.carrying?'\u{1F9D1} Carrying '+mission.nCar:'')+(mission.nDel?' · Rescued '+mission.nDel+'/5':'');
@@ -2248,9 +2305,9 @@
   function updateCamera(){
     if(freezeCam)return;
     if((P.car||P.heli||P.dragon)&&lookIdle>0.3){camRecentreRate=0.055;recentreCam(false);}
-    const tx=P.pos.x,ty=P.pos.y+(P.flyer?(P.flyer.kind==='balloon'?5.0:2.0):P.dragon?4.0:P.heli?2.2:P.car?2.1:1.6),tz=P.pos.z;
+    const tx=P.pos.x,ty=P.pos.y+(P.flyer?(P.flyer.kind==='balloon'?5.0:P.flyer.jet?3.0:2.0):P.dragon?4.0:P.heli?2.2:P.car?2.1:1.6),tz=P.pos.z;
     const ux=Math.sin(camYaw)*Math.cos(camPitch),uy=Math.sin(camPitch),uz=Math.cos(camYaw)*Math.cos(camPitch);
-    const DMAX=P.flyer?(P.flyer.kind==='balloon'?17:11):P.dragon?15:P.heli?13:P.car?8.5:5;
+    const DMAX=P.flyer?(P.flyer.kind==='balloon'?17:P.flyer.jet?20:11):P.dragon?15:P.heli?13:P.car?8.5:5;
     let d=DMAX;
     for(let dd=0.55;dd<=DMAX;dd+=0.14){
       if(camBlocked(tx+ux*dd,ty+uy*dd,tz+uz*dd)){d=dd-0.14;break;}
