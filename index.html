@@ -1889,7 +1889,15 @@
       const px=g.position.x-P.pos.x,pz=g.position.z-P.pos.z,pd=Math.hypot(px,pz);
       if(pd<0.8&&pd>0.001){g.position.x+=px/pd*0.05;g.position.z+=pz/pd*0.05;}
       const gy=groundAt(g.position.x,g.position.z,g.position.y+0.45);
-      g.position.y+=(gy-g.position.y)*Math.min(1,dt*9);
+      let ty=gy;
+      if(leaderAirborne()||leaderClimbing())ty=Math.max(gy,P.pos.y+((i%4)-1.5)*0.9);
+      g.position.y+=(ty-g.position.y)*Math.min(1,dt*(leaderAirborne()?2.6:9));
+      const up=g.position.y>gy+1.2;
+      g.rotation.x=up?0.5:(leaderClimbing()?-1.1:0);
+      if(up){ // arms back, legs trailing
+        g.userData.arms[0].rotation.x=-2.4;g.userData.arms[1].rotation.x=-2.4;
+        g.userData.legs[0].rotation.x=0.25;g.userData.legs[1].rotation.x=0.18;
+      }
     }
   }
 
@@ -1940,12 +1948,20 @@
     const row=Math.floor(i/26), col=(i%26)-12.5;
     crowd.push({x:START.x+col*1.15,y:0,z:START.z+8+row*1.25,
                 side:col*1.15,back:-(9+row*1.25),
-                ph:Math.random()*6.28,sp:0.92+Math.random()*0.22,gy:0});
+                ph:Math.random()*6.28,sp:0.92+Math.random()*0.22,gy:0,swing:0});
   }
   const crowdM=new THREE.Matrix4(),crowdQ=new THREE.Quaternion(),crowdV=new THREE.Vector3(),crowdS=new THREE.Vector3(1,1,1);
   let crowdSlice=0;
+  function leaderAirborne(){
+    return !!(P.flyer||P.heli||P.dragon||P.rope||P.flying||(!P.onGround&&!P.car));
+  }
+  function leaderClimbing(){return !!P.climbing;}
+  let crowdFightSlice=0;
   function updateCrowd(dt){
     const cs=Math.cos(P.face),sn=Math.sin(P.face);
+    const air=leaderAirborne(),climb=leaderClimbing();
+    // a rolling group throws punches, so a thousand people are not all checked every frame
+    const fs=crowdFightSlice=(crowdFightSlice+1)%16;
     // ground height is the expensive part, so each person re-checks it every eighth frame
     const slice=crowdSlice=(crowdSlice+1)%8;
     for(let i=0;i<CROWD_N;i++){
@@ -1959,10 +1975,28 @@
       }
       if(d>90){c.x=tx;c.z=tz;}
       if(i%8===slice)c.gy=groundAt(c.x,c.z,c.y+0.6);
-      c.y+=(c.gy-c.y)*Math.min(1,dt*8);
+      // match the leader: fly when he flies, go up the wall when he climbs
+      let ty=c.gy;
+      if(air||climb){
+        ty=Math.max(c.gy,P.pos.y+(climb?((i%7)-3)*0.55:((i%5)-2)*1.15));
+      }
+      c.y+=(ty-c.y)*Math.min(1,dt*(air?2.4:8));
+      const flying=c.y>c.gy+1.2;
+      // one in sixteen of them looks for a looter each frame
+      if(i%16===fs&&!flying){
+        for(const f of foes){
+          if(f.down)continue;
+          if(Math.abs(f.g.position.y-c.y)>1.8)continue;
+          if(Math.hypot(f.g.position.x-c.x,f.g.position.z-c.z)>2.1)continue;
+          c.swing=0.35;foeHit(f,c.x,c.z);break;
+        }
+      }
+      if(c.swing>0)c.swing-=dt;
       // the walk is faked: a bob, a lean and a little sway, all in the instance matrix
-      const moving=d>0.5, b=moving?Math.abs(Math.sin(c.ph))*0.07:0;
-      crowdQ.setFromEuler(new THREE.Euler(moving?Math.sin(c.ph*2)*0.05+0.07:0,Math.atan2(dx,dz),moving?Math.sin(c.ph)*0.06:0));
+      const moving=d>0.5, b=(moving&&!flying)?Math.abs(Math.sin(c.ph))*0.07:0;
+      const pitch=flying?0.55+Math.sin(c.ph*0.7)*0.07
+                 :(climb?-1.15:(moving?Math.sin(c.ph*2)*0.05+0.07:(c.swing>0?0.25:0)));
+      crowdQ.setFromEuler(new THREE.Euler(pitch,Math.atan2(dx,dz),(moving&&!flying)?Math.sin(c.ph)*0.06:0));
       crowdV.set(c.x,c.y+b,c.z);
       crowdM.compose(crowdV,crowdQ,crowdS);
       crowdMesh.setMatrixAt(i,crowdM);
@@ -2428,7 +2462,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateTeam(dt);updateCrowd(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,team,crowd,crowdMesh,updateTeam,updateCrowd,shoot,reload,startDodge,flyers,boardFlyer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),leaveFlyer,nearestFlyer,TRACK,trackTick,carBlockedAt:(c,x,z,h)=>carBlocked(c,x,z,h),fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateTeam(dt);updateCrowd(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victim,victims,foes,team,crowd,crowdMesh,leaderAirborne,updateTeam,updateCrowd,shoot,reload,startDodge,flyers,boardFlyer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),leaveFlyer,nearestFlyer,TRACK,trackTick,carBlockedAt:(c,x,z,h)=>carBlocked(c,x,z,h),fireRope,releaseRope,castAnchor,dragons,mountDragon,dismountDragon,nearestDragon,helis,enterHeli,exitHeli,nearestHeli,cars,enterCar,exitCar,nearestCar,strike,hurtPlayer,freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
