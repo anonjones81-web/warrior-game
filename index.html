@@ -1905,14 +1905,16 @@
   // Twelve people, fully jointed, cost ten draw calls each. A thousand of those is
   // ten thousand draw calls and no frame rate. So the other 988 are one geometry,
   // drawn in a single instanced call, with their walk faked by the instance matrix.
-  const CROWD_N=988;
+  // crowd size can be overridden for testing with ?crowd=N
+  const CROWD_N=(()=>{const m=/[?&]crowd=(\d+)/.exec(location.search);
+    return m?Math.max(0,Math.min(400000,parseInt(m[1],10))):24988;})();
   function mergedPerson(){
     const parts=[];
     const add=(geo,x,y,z,sx,sy,sz)=>{
       geo.scale(sx===undefined?1:sx,sy===undefined?1:sy,sz===undefined?1:sz);
       geo.translate(x,y,z);parts.push(geo.toNonIndexed());
     };
-    add(new THREE.SphereGeometry(0.115,8,6),0,1.62,0);          // head
+    add(new THREE.BoxGeometry(0.21,0.23,0.20),0,1.62,0);        // head
     add(new THREE.BoxGeometry(0.40,0.56,0.24),0,1.22,0);        // torso
     add(new THREE.BoxGeometry(0.15,0.46,0.17),-0.11,0.70,0);    // legs
     add(new THREE.BoxGeometry(0.15,0.46,0.17),0.11,0.70,0);
@@ -1945,9 +1947,10 @@
     const c=CROWD_COLS[i%CROWD_COLS.length];
     crowdMesh.setColorAt(i,new THREE.Color(c[0],c[1],c[2]));
     // a rank-and-file position behind the leaders, in widening rows
-    const row=Math.floor(i/26), col=(i%26)-12.5;
-    crowd.push({x:START.x+col*1.15,y:0,z:START.z+8+row*1.25,
-                side:col*1.15,back:-(9+row*1.25),
+    const W=Math.max(26,Math.ceil(Math.sqrt(CROWD_N*1.6)));
+    const row=Math.floor(i/W), col=(i%W)-(W-1)/2;
+    crowd.push({x:START.x+col*1.05,y:0,z:START.z+8+row*1.15,
+                side:col*1.05,back:-(9+row*1.15),
                 ph:Math.random()*6.28,sp:0.92+Math.random()*0.22,gy:0,swing:0});
   }
   const crowdM=new THREE.Matrix4(),crowdQ=new THREE.Quaternion(),crowdV=new THREE.Vector3(),crowdS=new THREE.Vector3(1,1,1);
@@ -1964,14 +1967,19 @@
     const fs=crowdFightSlice=(crowdFightSlice+1)%16;
     // ground height is the expensive part, so each person re-checks it every eighth frame
     const slice=crowdSlice=(crowdSlice+1)%8;
+    const lodSlice=(crowdSlice&3);
     for(let i=0;i<CROWD_N;i++){
       const c=crowd[i];
+      // far-off ranks are re-posed every fourth frame; nobody can tell at that distance
+      const near4=i<1600||((i&3)===lodSlice);
+      if(!near4)continue;
       const tx=P.pos.x+c.side*cs+c.back*sn, tz=P.pos.z-c.side*sn+c.back*cs;
       const dx=tx-c.x,dz=tz-c.z,d=Math.hypot(dx,dz);
+      const step=near4&&i>=1600?dt*4:dt;
       if(d>0.4){
-        const sp=Math.min(13,3.0+d*0.42)*c.sp*dt;
+        const sp=Math.min(13,3.0+d*0.42)*c.sp*step;
         c.x+=dx/d*sp;c.z+=dz/d*sp;
-        c.ph+=dt*Math.min(13,4+d);
+        c.ph+=step*Math.min(13,4+d);
       }
       if(d>90){c.x=tx;c.z=tz;}
       if(i%8===slice)c.gy=groundAt(c.x,c.z,c.y+0.6);
