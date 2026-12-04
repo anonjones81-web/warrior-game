@@ -34,12 +34,12 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 69: save the living</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 70: lead them inside</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; E by a car to drive it &nbsp; H smears the plate to pass among them &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; E by a car to drive it &nbsp; F calls the people to follow you &nbsp; H smears the plate to pass among them &nbsp; V recentres the view
   </div>
   <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Plate: <span id="disg">clean</span> &nbsp; Zombies: <span id="horde">—</span><br>People: <span id="ppl">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
@@ -836,7 +836,7 @@
     }
   }
   let peopleSafe=0,peopleLost=0;
-  function peopleLeft(){let n=0;for(const q of PEOPLE)if(q.state==='out'||q.state==='run')n++;return n;}
+  function peopleLeft(){let n=0;for(const q of PEOPLE)if(q.state==='out'||q.state==='run'||q.state==='follow')n++;return n;}
   const victims=[];
   const VDEF=[{fl:3,x:4.9,z:-4.9,ry:-Math.PI*0.5-0.4,c:[0xe0e0e8,0x4a4f5a,0x3a2a1a]},
     {fl:1,x:3.4,z:3.0,ry:2.5,c:[0xc0504a,0x35405a,0x20150e]},
@@ -1025,7 +1025,11 @@
     }
     if(e.repeat)return;
     if(e.code==='KeyR')respawn();
-    if(e.code==='KeyF'&&mission.phase==='active'||(e.code==='KeyF'&&mission.phase==='free')){const b=findBreakable();if(b)breakIt(b);}
+    if(e.code==='KeyF'&&!e.repeat&&(mission.phase==='active'||mission.phase==='free')){
+      const b=findBreakable();
+      if(b)breakIt(b);              // a window in front of him still comes first
+      else callPeople();
+    }
     if(e.code==='KeyE'&&mission.phase==='active')interact();
     if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief')startMission();}
   });
@@ -1306,7 +1310,7 @@
       // a living body closer than you is the one it goes for
       for(let q=0;q<PEOPLE.length;q++){
         const pq=PEOPLE[q];
-        if(pq.state==='lost'||pq.state==='safe')continue;
+        if(pq.state==='lost'||pq.state==='safe'||pq.state==='sheltered')continue;
         const qx=pq.g.position.x-x,qz=pq.g.position.z-z,qd=Math.hypot(qx,qz);
         if(qd<26&&(!awake||qd<d)){dx=qx;dz=qz;d=qd;awake=true;}
       }
@@ -1389,6 +1393,37 @@
     }
     return [bj,bd];
   }
+
+  // ---- calling them to you, and getting them under a roof ----
+  // F gathers everyone within 30 m; they fall in behind and stop running from
+  // the dead on their own. Walk them inside a building and they stay there.
+  let following=0;
+  function insideBuilding(x,z){
+    for(let i=0;i<HOLLOW.length;i++){
+      const h=HOLLOW[i];
+      if(Math.abs(x-h.cx)<h.w/2-0.9&&Math.abs(z-h.cz)<h.d/2-0.9)return h;
+    }
+    return null;
+  }
+  function callPeople(){
+    // if any are already with him, F sends them away again
+    let n=0;for(const q of PEOPLE)if(q.state==='follow')n++;
+    if(n){
+      for(const q of PEOPLE)if(q.state==='follow'){q.state='out';q.panic=1.2;}
+      following=0;toast('“Stay here.” They scatter again.',2000);return;
+    }
+    let called=0;
+    for(const q of PEOPLE){
+      if(q.state==='lost'||q.state==='safe'||q.state==='sheltered')continue;
+      if(q.grabber>=0)continue;                       // one being held cannot come
+      const d=Math.hypot(q.g.position.x-P.pos.x,q.g.position.z-P.pos.z);
+      if(d>30)continue;
+      q.state='follow';q.slot=called;called++;
+    }
+    following=called;
+    toast(called?('“With me!” '+called+' of them fall in behind you.')
+                :'You call out. Nobody close enough to hear.',2400);
+  }
   function updatePeople(dt){
     for(const q of PEOPLE){
       const g=q.g;
@@ -1399,6 +1434,50 @@
       }
       if(q.state==='safe')continue;
       const x=g.position.x,z=g.position.z;
+      if(q.state==='sheltered'){
+        // standing inside, out of the way; they only move if the roof is gone
+        g.userData.busy=false;
+        const gy0=groundAt(x,z,g.position.y+0.4);
+        g.position.y+=(gy0-g.position.y)*Math.min(1,dt*9);
+        continue;
+      }
+      if(q.state==='follow'){
+        g.userData.busy=true;
+        // inside a building with him: this is far enough, they stay
+        if(insideBuilding(x,z)&&insideBuilding(P.pos.x,P.pos.z)){
+          q.state='sheltered';peopleSafe++;
+          toast('They are inside and out of sight. ('+peopleSafe+' safe)',2400);
+          continue;
+        }
+        // caught while following, same as anyone else
+        const [gj,gd]=nearestZombieTo(x,z,3);
+        if(gj>=0&&gd<0.95){q.state='run';q.grabber=gj;q.grabT=0;toast('One of them has been caught — kill it!',2200);continue;}
+        // keep station a couple of metres behind him, in a short column
+        const row=Math.floor(q.slot/3),col=(q.slot%3)-1;
+        const c=Math.cos(P.face),sn=Math.sin(P.face);
+        const ox=col*1.25, oz=-2.2-row*1.5;
+        const tx2=P.pos.x+ox*c+oz*sn, tz2=P.pos.z-ox*sn+oz*c;
+        const dx2=tx2-x,dz2=tz2-z,d2=Math.hypot(dx2,dz2);
+        if(d2>0.5){
+          const sp2=Math.min(d2,(d2>8?9.5:d2>4?6.4:4.2)*dt);
+          let a2=Math.atan2(dx2,dz2)-g.rotation.y;a2=Math.atan2(Math.sin(a2),Math.cos(a2));
+          g.rotation.y+=a2*Math.min(1,dt*9);
+          const ux2=dx2/d2,uz2=dz2/d2;
+          const nx2=x+ux2*sp2,nz2=z+uz2*sp2;
+          if(!blockedAt(nx2,z,g.position.y))g.position.x=nx2;
+          if(!blockedAt(x,nz2,g.position.y))g.position.z=nz2;
+          q.walk+=sp2*4.0;
+          const sw2=Math.sin(q.walk)*0.8;
+          g.userData.legs[0].rotation.x=sw2;g.userData.legs[1].rotation.x=-sw2;
+          g.userData.arms[0].rotation.x=-sw2-0.2;g.userData.arms[1].rotation.x=sw2-0.2;
+        }
+        // if he climbs or flies out of reach they give up and run again
+        if(Math.abs(P.pos.y-g.position.y)>6){q.state='out';q.panic=1.0;}
+        const gy1=groundAt(g.position.x,g.position.z,g.position.y+0.4);
+        g.position.y+=(gy1-g.position.y)*Math.min(1,dt*9);
+        g.rotation.x=0;
+        continue;
+      }
       // reached the safe zone?
       if(Math.hypot(x-safePos.x,z-safePos.z)<3.0){
         q.state='safe';peopleSafe++;g.userData.busy=false;
@@ -1485,7 +1564,9 @@
       g.position.y+=(gy-g.position.y)*Math.min(1,dt*9);
       g.rotation.x=0;
     }
-    $('ppl').textContent=peopleSafe+' safe, '+peopleLeft()+' out there'+(peopleLost?', '+peopleLost+' lost':'');
+    let fol=0;for(const q of PEOPLE)if(q.state==='follow')fol++;
+    $('ppl').textContent=peopleSafe+' safe, '+peopleLeft()+' out there'
+      +(fol?' ('+fol+' with you)':'')+(peopleLost?', '+peopleLost+' lost':'');
   }
 
   // ================= Driving =================
@@ -2035,7 +2116,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateHorde(dt);updatePeople(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,setDisguise,isDisguised:()=>disguised,PEOPLE,updatePeople,peopleLeft:()=>peopleLeft(),peopleCount:()=>({safe:peopleSafe,lost:peopleLost}),horde,hordeKillNear,cars,enterCar,exitCar,nearestCar,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateHorde(dt);updatePeople(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,setDisguise,isDisguised:()=>disguised,PEOPLE,updatePeople,callPeople,insideBuilding,peopleLeft:()=>peopleLeft(),peopleCount:()=>({safe:peopleSafe,lost:peopleLost}),horde,hordeKillNear,cars,enterCar,exitCar,nearestCar,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
