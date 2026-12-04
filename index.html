@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 65: disguised, with a spear</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 66: the city, empty</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
     Left click or Q to strike with the spear &nbsp; H puts the zombie disguise on and off &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Disguise: <span id="disg">on</span><br>Horde: <span id="horde">—</span> &nbsp; Your men: <span id="army">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Disguise: <span id="disg">on</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -99,8 +99,7 @@
   sun.target=new THREE.Object3D();scene.add(sun.target);
   scene.add(sun);
   const V3=THREE.Vector3;
-  const MOON={x:95,z:-110,y:185,R:108,rise:30,RIM:185-30*0.8};
-
+  
   // ================= World / collision =================
   const FH=3.6,FLOORS=12,BC={x:18,z:-18};
   const colliders=[];
@@ -146,7 +145,15 @@
       g.save();g.translate(x,y);g.scale(2.6,0.5);g.translate(-x,-y);
       g.fillStyle=cg;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.restore();
     }
-    // no painted moon: there is a real one hanging over the city
+    // the moon, with a soft halo
+    { const mx=760,my=96;
+      const hg=g.createRadialGradient(mx,my,4,mx,my,96);
+      hg.addColorStop(0,'rgba(206,218,245,0.42)');hg.addColorStop(1,'rgba(206,218,245,0)');
+      g.fillStyle=hg;g.beginPath();g.arc(mx,my,96,0,7);g.fill();
+      g.fillStyle='#e8eefc';g.beginPath();g.arc(mx,my,26,0,7);g.fill();
+      g.fillStyle='rgba(176,188,214,0.55)';
+      for(const [ox,oy,orr] of [[-9,-6,6.5],[7,4,5],[-3,9,4],[12,-9,3.2],[1,-11,3]]){
+        g.beginPath();g.arc(mx+ox,my+oy,orr,0,7);g.fill(); } }
     const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;})();
   const skyDome=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false,depthWrite:false}));
   skyDome.renderOrder=-1;scene.add(skyDome);
@@ -878,7 +885,7 @@
   const ov=(c,c0)=>c.alive&&true;
   function overlapXZ(c,x,z){return x>c.x0-R&&x<c.x1+R&&z>c.z0-R&&z<c.z1+R;}
   function groundAt(x,z,feet){let g=0;
-    if(feet>MOON.y-60){const m=moonH(x,z);if(m!==null&&m<=feet+STEP)return m;}const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(c.y1<=feet+STEP&&c.y1>g&&overlapXZ(c,x,z))g=c.y1;}return g;}
+    const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(c.y1<=feet+STEP&&c.y1>g&&overlapXZ(c,x,z))g=c.y1;}return g;}
   function blockedAt(x,z,feet){const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(feet+STEP<c.y1&&feet+H>c.y0&&overlapXZ(c,x,z))return true;}return false;}
   function pointIn(x,y,z){const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(c.alive&&x>=c.x0&&x<=c.x1&&y>=c.y0&&y<=c.y1&&z>=c.z0&&z<=c.z1)return c;}return null;}
   const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -1018,7 +1025,7 @@
     const c=mission.cp;
     P.pos.copy(c.pos);P.vy=0;P.climbing=false;P.onGround=false;
     mission.t=c.t;P.hp=100;P.inv=0;$('hpfill').style.width='100%';$('hpn').textContent='100';
-    for(const f of foes)resetFoe(f);
+
     const vs=c.vs||victims.map(()=>'trapped');
     let sn=0;
     victims.forEach((v,i)=>{
@@ -1035,53 +1042,7 @@
   function complete(){mission.phase='complete';$('donetime').textContent='Time taken: '+fmt(mission.t)+' · Checkpoints reached: '+mission.cps;$('done').style.display='flex';try{document.exitPointerLock();}catch(e){}}
 
   // ================= Looters =================
-  const foes=[];
-  // the dead: grey-green skin, torn clothes, a hunched stance and arms held out
-  function makeZombie(){
-    const rot=[0x6f7a5e,0x5d6a52,0x76806a][Math.floor(Math.random()*3)];
-    const cloth=[0x3a3a40,0x4a4238,0x33383f][Math.floor(Math.random()*3)];
-    const g=makePerson(cloth,0x2a2d33,0x15120e);
-    const skinZ=M(rot,0.95,0),bloodZ=M(0x5e1016,0.85,0),boneZ=M(0xd8d2c0,0.7,0);
-    // repaint the skin the colour of something three weeks gone
-    g.traverse(o=>{ if(o.isMesh&&o.material&&o.material.color&&o.material.color.getHex()===0xd0a283)o.material=skinZ; });
-    // sunken eyes, a slack jaw and a few dark stains
-    const socket=M(0x0e0b08,0.6,0),glowEye=new THREE.MeshBasicMaterial({color:0xc8e86a});
-    for(const sx of [-1,1]){
-      g.add(ball(0.031,socket,sx*0.040,1.640,0.084,1.0,1.1,0.6));
-      g.add(ball(0.0115,glowEye,sx*0.040,1.638,0.098,1.0,1.0,0.6));
-    }
-    g.add(mesh(new THREE.BoxGeometry(0.052,0.030,0.020),M(0x241a14,0.8,0),0,1.555,0.092));
-    g.add(mesh(new THREE.BoxGeometry(0.090,0.075,0.022),bloodZ,0.035,1.245,0.140));
-    g.add(mesh(new THREE.BoxGeometry(0.060,0.110,0.020),bloodZ,-0.060,1.120,0.138));
-    // a rib showing through the torn shirt
-    for(let i=0;i<3;i++)g.add(mesh(new THREE.BoxGeometry(0.075,0.011,0.014),boneZ,0.045,1.300-i*0.036,0.152));
-    g.userData.zomb=true;
-    return g;
-  }
-  const FOE_SPOTS=[{fl:1,x:3.2,z:3.6},{fl:3,x:1.6,z:-1.2},{fl:5,x:2.6,z:3.2},{fl:7,x:2.2,z:-3.4},
-    {street:[13.5,0,-6.5]},{street:[24.0,0,-4.0]}];
-  for(const d of FOE_SPOTS){
-    const g=makeZombie();
-    const p=d.street?new V3(d.street[0],d.street[1],d.street[2]):L(d.x,d.z);
-    if(!d.street)p.y=d.fl*FH;
-    g.position.copy(p);g.rotation.y=Math.random()*6.28;scene.add(g);
-    foes.push({g,home:p.clone(),hp:3,state:'idle',t:Math.random()*2,hurt:0,down:0,fl:d.fl||0,walk:0});
-  }
-  function resetFoe(f){f.g.position.copy(f.home);f.g.rotation.set(0,Math.random()*6.28,0);
-    f.hp=3;f.state='idle';f.t=Math.random()*2;f.hurt=0;f.down=0;}
-  function foeHit(f,fromX,fromZ){
-    if(f.down)return;
-    f.hp--;f.hurt=0.32;f.state='hurt';
-    const d=Math.hypot(f.g.position.x-fromX,f.g.position.z-fromZ)||1;
-    f.g.position.x+=(f.g.position.x-fromX)/d*0.32;f.g.position.z+=(f.g.position.z-fromZ)/d*0.32;
-    bloodSpray(f.g.position.x,f.g.position.y+1.30,f.g.position.z,f.g.position.x-fromX,f.g.position.z-fromZ,6,1.1);
-    if(f.hp<=0){
-      f.down=0.001;f.state='down';toast('Zombie down.',1400);
-      bloodSpray(f.g.position.x,f.g.position.y+1.25,f.g.position.z,f.g.position.x-fromX,f.g.position.z-fromZ,18,1.5);
-      const gy=groundAt(f.g.position.x,f.g.position.z,f.g.position.y+0.4);
-      bloodPool(f.g.position.x,gy,f.g.position.z,1.05);
-    }
-  }
+  const foes=[];      // nothing walks the city now
   function strike(){
     if(P.atkCd>0||mission.phase!=='active'||P.climbing)return;
     P.atkCd=P.atkT>0.04?0.30:0.38;P.atkT=P.atkCd;P.combo=(P.combo+1)%2;P.hitDone=false;
@@ -1089,19 +1050,8 @@
   // a spear outreaches a blade: a straight thrust, then a wide sweep of the shaft
   const MOVES=[{reach:3.0,arc:0.55,hits:1},{reach:2.7,arc:-0.25,hits:1}];
   function applyStrike(){
-    const m=MOVES[P.combo],fx=Math.sin(P.face),fz=Math.cos(P.face);let any=false;
-    for(const f of foes){
-      if(f.down)continue;
-      const dx=f.g.position.x-P.pos.x,dz=f.g.position.z-P.pos.z,dy=f.g.position.y-P.pos.y;
-      const d=Math.hypot(dx,dz);
-      if(d>m.reach||Math.abs(dy)>1.6)continue;
-      if((dx*fx+dz*fz)/(d||1)<m.arc)continue;
-      for(let i=0;i<m.hits;i++)foeHit(f,P.pos.x,P.pos.z);
-      any=true;
-    }
-    const cut=hordeKillNear(P.pos.x,P.pos.z,m.reach,fx,fz,m.arc,12);
-    if(cut)any=true;
-    if(any)shake=Math.max(shake,m.hits>1?0.2:0.12);
+    // nothing walks the city to hit, so the swing is just the swing
+    shake=Math.max(shake,0.10);
   }
   function hurtPlayer(n){
     if(P.inv>0)return;
@@ -1109,90 +1059,9 @@
     $('hpfill').style.width=P.hp+'%';$('hpn').textContent=P.hp;
     if(P.hp<=0){toast('You were beaten back.',2500);fail();}
   }
-  // ================= the moon =================
-  // A real body you can fly to and walk on. The top you stand on is a height
-  // field, so craters are bowls you can walk down into; the underside is a dome
-  // so that from the street it reads as a ball hanging in the sky.
-
-  const CRATERS=[];
-  {
-    const seedr=(()=>{let r=20260412;return()=>(r=(r*1103515245+12345)&0x7fffffff)/0x7fffffff;})();
-    // a few big ones you can climb down into, and a scatter of small ones
-    const big=[[-38,-20,26,24],[30,26,31,28],[6,-52,22,20],[-56,42,19,16],[58,-44,17,14]];
-    for(const [cx,cz,r,d] of big)CRATERS.push({cx,cz,r,d,walk:true});
-    for(let i=0;i<34;i++){
-      const a=seedr()*6.283,rr=seedr()*96;
-      CRATERS.push({cx:Math.cos(a)*rr,cz:Math.sin(a)*rr,r:3+seedr()*8,d:0.6+seedr()*2.4,walk:false});
-    }
-  }
-  function moonH(x,z){
-    const dx=x-MOON.x,dz=z-MOON.z,d2=dx*dx+dz*dz;
-    if(d2>MOON.R*MOON.R)return null;
-    const d=Math.sqrt(d2),t=d/MOON.R;
-    let h=MOON.y+MOON.rise*(1-t*t);                 // gentle dome
-    h-=Math.pow(t,6)*MOON.rise*0.8;                 // the rim rolls away at the edge
-    for(let i=0;i<CRATERS.length;i++){
-      const c=CRATERS[i];
-      const ex=dx-c.cx,ez=dz-c.cz,e=Math.hypot(ex,ez);
-      if(e>c.r*1.22)continue;
-      if(e<c.r){                                     // the bowl
-        const u=e/c.r;
-        h-=c.d*(1-u*u)*(1-u*u);
-      }else{                                         // the raised lip around it
-        const u=(e-c.r)/(c.r*0.22);
-        h+=c.d*0.16*(1-u)*(1-u);
-      }
-    }
-    return h;
-  }
-  function onMoon(x,z,feet){
-    if(feet<MOON.y-60)return null;
-    return moonH(x,z);
-  }
-  {
-    // --- the surface you walk on ---
-    const SEG=112,span=MOON.R*2;
-    const g=new THREE.PlaneGeometry(span,span,SEG,SEG);
-    g.rotateX(-Math.PI/2);
-    const pos=g.attributes.position;
-    const col=new Float32Array(pos.count*3);
-    const base=new THREE.Color(0x9a988f),shade=new THREE.Color(0x5e5d58);
-    for(let i=0;i<pos.count;i++){
-      const x=pos.getX(i)+MOON.x,z=pos.getZ(i)+MOON.z;
-      const h=moonH(x,z);
-      if(h===null){
-        // past the rim: tuck the skirt under, so there is no hard edge
-        // collapse everything past the rim onto the rim circle, so the square
-        // the grid started as leaves no sheet hanging around the edge
-        const dx=x-MOON.x,dz=z-MOON.z,d=Math.hypot(dx,dz)||1;
-        pos.setX(i,dx/d*MOON.R);pos.setZ(i,dz/d*MOON.R);
-        pos.setY(i,MOON.RIM);
-      }else pos.setY(i,h);
-      const g1=0.72+Math.random()*0.28;
-      const c=base.clone().lerp(shade,1-g1);
-      col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;
-    }
-    g.setAttribute('color',new THREE.BufferAttribute(col,3));
-    g.computeVertexNormals();
-    const surf=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x2e3440,fog:false}));
-    surf.position.x=MOON.x;surf.position.z=MOON.z;surf.receiveShadow=false;surf.castShadow=false;
-    scene.add(surf);
-    // --- the underside, so it is a ball from below ---
-    // the belly: a hemisphere hanging from the rim, so from the street it is a ball
-    const under=new THREE.Mesh(new THREE.SphereGeometry(MOON.R*1.005,44,22,0,Math.PI*2,Math.PI*0.5,Math.PI*0.5),
-      new THREE.MeshLambertMaterial({color:0x6f6e67,emissive:0x737e93,fog:false}));
-    under.castShadow=false;under.receiveShadow=false;
-    under.position.set(MOON.x,MOON.RIM+1.0,MOON.z);scene.add(under);
-    // a pale glow around it so it reads as the moon from the street
-    const halo=new THREE.Mesh(new THREE.SphereGeometry(MOON.R*1.22,24,16),
-      new THREE.MeshBasicMaterial({color:0xaebdd8,transparent:true,opacity:0.11,
-        side:THREE.BackSide,depthWrite:false,fog:false}));
-    halo.position.set(MOON.x,MOON.RIM-MOON.R*0.35,MOON.z);scene.add(halo);
-  }
-
   // ================= the disguise =================
   // Rotted cloth over the camo and the colour of the dead on every bit of skin.
-  // While it is on, nothing in the horde will come for him.
+  // Nothing left in the city to hide from, but the look stays on H.
   let disguised=false;
   const SKIN_LIVE=0x8a7050, SKIN_DEAD=0x6c7a58,
         SKIN2_LIVE=0x7d6447, SKIN2_DEAD=0x56603f,
@@ -1210,443 +1079,8 @@
     lip.color.setHex(on?LIP_DEAD:LIP_LIVE);
     iris.color.setHex(on?IRIS_DEAD:IRIS_LIVE);
     sclera.color.setHex(on?SCLERA_DEAD:SCLERA_LIVE);
-    // he carries himself like one of them: shoulders forward, head down
-    $('disg').textContent=on?'on — they take you for one of them':'off — they will come for you';
+    $('disg').textContent=on?'on':'off';
     toast(on?'Disguise on. Walk among them.':'Disguise off.',2000);
-  }
-
-  // ================= the horde =================
-  // Thousands of them, so each one is a single instance of one merged body.
-  // Nothing here allocates per frame and nothing is checked against every other
-  // zombie: separation runs through a coarse grid, a handful of neighbours each.
-  // --- merge a whole body into one geometry, so one zombie or soldier is one instance ---
-  let bakeBody=null;
-  const HORDE_N=Math.max(0,Math.min(6000,parseInt(new URLSearchParams(location.search).get('horde')||'1500',10)||0));
-  const horde={n:HORDE_N};
-  {
-    function bake(parts){
-      let vc=0,ic=0;
-      for(const [geo] of parts){vc+=geo.attributes.position.count;ic+=geo.index?geo.index.count:0;}
-      const pos=new Float32Array(vc*3),nor=new Float32Array(vc*3),col=new Float32Array(vc*3);
-      const idx=new Uint32Array(ic);
-      let vo=0,io=0;
-      const nm=new THREE.Matrix3();
-      for(const [geo,m,c] of parts){
-        nm.getNormalMatrix(m);
-        const p=geo.attributes.position,n=geo.attributes.normal,ix=geo.index;
-        const v=new THREE.Vector3();
-        for(let i=0;i<p.count;i++){
-          v.set(p.getX(i),p.getY(i),p.getZ(i)).applyMatrix4(m);
-          pos[(vo+i)*3]=v.x;pos[(vo+i)*3+1]=v.y;pos[(vo+i)*3+2]=v.z;
-          v.set(n.getX(i),n.getY(i),n.getZ(i)).applyMatrix3(nm).normalize();
-          nor[(vo+i)*3]=v.x;nor[(vo+i)*3+1]=v.y;nor[(vo+i)*3+2]=v.z;
-          col[(vo+i)*3]=c.r;col[(vo+i)*3+1]=c.g;col[(vo+i)*3+2]=c.b;
-        }
-        for(let i=0;i<ix.count;i++)idx[io+i]=ix.getX(i)+vo;
-        vo+=p.count;io+=ix.count;
-      }
-      const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.BufferAttribute(pos,3));
-      g.setAttribute('normal',new THREE.BufferAttribute(nor,3));
-      g.setAttribute('color',new THREE.BufferAttribute(col,3));
-      g.setIndex(new THREE.BufferAttribute(idx,1));
-      return g;
-    }
-    bakeBody=bake;
-    const C=(h)=>new THREE.Color(h);
-    const M4=(x,y,z,sx,sy,sz,rx,rz)=>new THREE.Matrix4()
-      .compose(new THREE.Vector3(x,y,z),
-               new THREE.Quaternion().setFromEuler(new THREE.Euler(rx||0,0,rz||0)),
-               new THREE.Vector3(sx,sy,sz));
-    const box=new THREE.BoxGeometry(1,1,1), sph=new THREE.SphereGeometry(0.5,6,4);
-    const skin=C(0x6c7a58), rag=C(0x363a40), rag2=C(0x2a2d33), dark=C(0x14110d);
-    const bodyGeo=bake([
-      [sph, M4(0,1.15,0, 0.40,0.58,0.30), rag],                    // torso
-      [sph, M4(0,0.88,0, 0.36,0.30,0.28), rag2],                   // hips
-      [sph, M4(0,1.62,0, 0.21,0.24,0.21), skin],                   // head
-      [sph, M4(0,1.66,-0.02, 0.22,0.19,0.22), dark],               // hair
-      [box, M4(-0.055,1.645,0.085, 0.045,0.030,0.03), C(0xc8e86a)],// eye
-      [box, M4( 0.055,1.645,0.085, 0.045,0.030,0.03), C(0xc8e86a)],// eye
-      [box, M4(0,1.555,0.090, 0.085,0.035,0.03), C(0x241a14)],     // slack jaw
-      [box, M4(0.05,1.26,0.145, 0.11,0.10,0.02), C(0x5e1016)],     // stain
-      // arms, held out in front
-      [sph, M4(-0.265,1.33,0.26, 0.11,0.16,0.44), rag],
-      [sph, M4( 0.265,1.33,0.26, 0.11,0.16,0.44), rag],
-      [sph, M4(-0.265,1.30,0.50, 0.095,0.095,0.095), skin],
-      [sph, M4( 0.265,1.30,0.50, 0.095,0.095,0.095), skin],
-      // legs
-      [sph, M4(-0.10,0.44,0, 0.13,0.46,0.14), rag2],
-      [sph, M4( 0.10,0.44,0, 0.13,0.46,0.14), rag2],
-    ]);
-    const mat=new THREE.MeshLambertMaterial({vertexColors:true});
-    const im=new THREE.InstancedMesh(bodyGeo,mat,Math.max(1,HORDE_N));
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    im.frustumCulled=false;im.castShadow=false;im.receiveShadow=false;
-    im.count=HORDE_N;scene.add(im);
-    horde.mesh=im;
-
-    horde.x=new Float32Array(HORDE_N);
-    horde.z=new Float32Array(HORDE_N);
-    horde.y=new Float32Array(HORDE_N);
-    horde.a=new Float32Array(HORDE_N);     // heading
-    horde.ph=new Float32Array(HORDE_N);    // gait phase
-    horde.sp=new Float32Array(HORDE_N);    // own walking speed
-    horde.st=new Uint8Array(HORDE_N);      // 0 up, 1 going down, 2 flat
-    horde.t=new Float32Array(HORDE_N);     // time since killed
-    // scatter them over the streets, never inside a building
-    let placed=0,guard=0;
-    const MOONSHARE=Math.floor(HORDE_N*0.34);
-    while(placed<HORDE_N&&guard<HORDE_N*60){
-      guard++;
-      let x,z,gy;
-      if(placed<MOONSHARE){                                     // the dead on the moon
-        const a=Math.random()*6.283,rr=Math.sqrt(Math.random())*(MOON.R-8);
-        x=MOON.x+Math.cos(a)*rr;z=MOON.z+Math.sin(a)*rr;
-        const m=moonH(x,z);
-        if(m===null)continue;
-        horde.x[placed]=x;horde.z[placed]=z;horde.y[placed]=m;
-        horde.a[placed]=Math.random()*6.283;
-        horde.ph[placed]=Math.random()*6.283;
-        horde.sp[placed]=1.35+Math.random()*0.75;
-        placed++;continue;
-      }
-      x=(Math.random()*2-1)*150; z=(Math.random()*2-1)*150;
-      if(Math.hypot(x-START.x,z-START.z)<14)continue;          // not on top of you
-      gy=groundAt(x,z,1.2);
-      if(gy>0.8||blockedAt(x,z,gy))continue;
-      horde.x[placed]=x;horde.z[placed]=z;horde.y[placed]=gy;
-      horde.a[placed]=Math.random()*6.283;
-      horde.ph[placed]=Math.random()*6.283;
-      horde.sp[placed]=1.35+Math.random()*0.75;
-      placed++;
-    }
-    horde.n=placed;horde.mesh.count=placed;
-    horde.alive=placed;
-
-    // coarse grid for keeping them off each other
-    horde.CELL=2.0;horde.cells=new Map();
-    horde.bite=0;        // cooldown on the bite that reaches you
-    horde.tick=0;        // which quarter of the horde tests walls this frame
-  }
-  const hordeM=new THREE.Matrix4(),hordeQ=new THREE.Quaternion(),
-        hordeP=new THREE.Vector3(),hordeS=new THREE.Vector3(),hordeE=new THREE.Euler();
-  function hordeKillNear(x,z,r,arcx,arcz,arc,max){
-    let n=0;
-    for(let i=0;i<horde.n&&n<max;i++){
-      if(horde.st[i])continue;
-      const dx=horde.x[i]-x,dz=horde.z[i]-z,d=Math.hypot(dx,dz);
-      if(d>r)continue;
-      if(arc!==undefined&&(dx*arcx+dz*arcz)/(d||1)<arc)continue;
-      horde.st[i]=1;horde.t[i]=0;horde.alive--;n++;
-    }
-    return n;
-  }
-  function updateHorde(dt){
-    if(!horde.n)return;
-    const px=P.pos.x,pz=P.pos.z,py=P.pos.y;
-    const cells=horde.cells;cells.clear();
-    const CELL=horde.CELL;
-    // bucket the standing ones
-    // Every standing one is bucketed: the soldiers hunt through this same grid.
-    // Crowding only shows where you can see it, so only the near ones separate.
-    const SEPR=34;
-    for(let i=0;i<horde.n;i++){
-      if(horde.st[i])continue;
-      const k=((horde.x[i]/CELL)|0)*73856093^((horde.z[i]/CELL)|0)*19349663;
-      let b=cells.get(k);if(!b){b=[];cells.set(k,b);}b.push(i);
-    }
-    horde.bite=Math.max(0,horde.bite-dt);
-    horde.tick=(horde.tick+1)&3;
-    let touching=false;
-    for(let i=0;i<horde.n;i++){
-      if(horde.st[i]){
-        // going down, then lying still
-        horde.t[i]+=dt;
-        if(horde.st[i]===1&&horde.t[i]>0.9)horde.st[i]=2;
-        const fall=Math.min(1,horde.t[i]/0.9);
-        hordeE.set(-Math.PI/2*fall,horde.a[i],0,'YXZ');
-        hordeQ.setFromEuler(hordeE);
-        hordeP.set(horde.x[i],horde.y[i]+0.05*fall,horde.z[i]);
-        hordeS.set(1,1,1);
-        hordeM.compose(hordeP,hordeQ,hordeS);
-        horde.mesh.setMatrixAt(i,hordeM);
-        continue;
-      }
-      let x=horde.x[i],z=horde.z[i];
-      const dx=px-x,dz=pz-z,d=Math.hypot(dx,dz);
-      const awake=!disguised&&d<70&&Math.abs(py-horde.y[i])<4.0;
-      if(awake&&d>0.85){
-        const sp=horde.sp[i]*dt;
-        x+=dx/d*sp;z+=dz/d*sp;
-        horde.a[i]=Math.atan2(dx,dz);
-        horde.ph[i]+=dt*4.6;
-      }else{
-        horde.ph[i]+=dt*0.9;
-      }
-      // keep them out of each other: a few neighbours from the grid, no more
-      const cx=(x/CELL)|0,cz=(z/CELL)|0;
-      if(d<SEPR)
-      for(let ox=-1;ox<=1;ox++)for(let oz=-1;oz<=1;oz++){
-        const b=cells.get((cx+ox)*73856093^(cz+oz)*19349663);
-        if(!b)continue;
-        for(let q=0;q<b.length;q++){
-          const j=b[q];if(j===i)continue;
-          const sx=x-horde.x[j],sz=z-horde.z[j];
-          const sd=sx*sx+sz*sz;
-          if(sd<0.4225&&sd>0.0001){                 // closer than 0.65 m
-            const l=Math.sqrt(sd),push=(0.65-l)*0.5;
-            x+=sx/l*push;z+=sz/l*push;
-          }
-        }
-      }
-      // Walls and ground cost far more than the rest put together, so the ones
-      // close enough to see are tested every frame and the rest a quarter at a time.
-      if(d<26||(i&3)===horde.tick){
-        const bx=blockedAt(x,horde.z[i],horde.y[i]),bz=blockedAt(horde.x[i],z,horde.y[i]);
-        if(bx)x=horde.x[i];
-        if(bz)z=horde.z[i];
-        // one that slipped into a wall between checks walks back out of it
-        if(bx&&bz&&blockedAt(x,z,horde.y[i])){
-          const ex=(d>0.01?dx/d:1)*0.55,ez=(d>0.01?dz/d:0)*0.55;
-          if(!blockedAt(x+ex,z+ez,horde.y[i])){x+=ex;z+=ez;}
-          else{x-=ex;z-=ez;}
-        }
-        const gy=groundAt(x,z,horde.y[i]+0.5);
-        horde.y[i]+=(gy-horde.y[i])*Math.min(1,dt*8);
-      }
-      horde.x[i]=x;horde.z[i]=z;
-      // the ones on top of you take a bite — unless you look like them
-      if(!disguised&&d<1.15&&Math.abs(py-horde.y[i])<1.6)touching=true;
-      // draw: a lurching sway, and a limp in the step
-      const ph=horde.ph[i];
-      hordeE.set(Math.sin(ph)*0.05,horde.a[i],Math.sin(ph*0.5)*0.11,'YXZ');
-      hordeQ.setFromEuler(hordeE);
-      hordeP.set(x,horde.y[i]+Math.abs(Math.sin(ph))*0.035,z);
-      hordeS.set(1,1,1);
-      hordeM.compose(hordeP,hordeQ,hordeS);
-      horde.mesh.setMatrixAt(i,hordeM);
-    }
-    horde.mesh.instanceMatrix.needsUpdate=true;
-    if(touching&&horde.bite<=0&&mission.phase==='active'){
-      horde.bite=0.85;
-      if(!(P.duck||P.dodgeT>0.16))hurtPlayer(6);
-    }
-    $('horde').textContent=horde.alive+' standing';
-  }
-
-  // ================= the company =================
-  // A thousand of your own, built the same way as the horde: one merged body,
-  // one InstancedMesh, flat arrays, and the zombies' own grid to hunt through.
-  const ARMY_N=Math.max(0,Math.min(4000,parseInt(new URLSearchParams(location.search).get('men')||'1000',10)||0));
-  const army={n:ARMY_N};
-  {
-    const C=(h)=>new THREE.Color(h);
-    const M4=(x,y,z,sx,sy,sz,rx,rz)=>new THREE.Matrix4()
-      .compose(new THREE.Vector3(x,y,z),
-               new THREE.Quaternion().setFromEuler(new THREE.Euler(rx||0,0,rz||0)),
-               new THREE.Vector3(sx,sy,sz));
-    const box=new THREE.BoxGeometry(1,1,1), sph=new THREE.SphereGeometry(0.5,6,4);
-    const camoA=C(0x4a5236),camoB=C(0x39431f),dark=C(0x23281a),
-          steel=C(0x6a7066),skin=C(0x8a7050),blade=C(0xbfe9ff);
-    const geo=bakeBody([
-      [sph, M4(0,1.16,0, 0.42,0.58,0.30), camoA],                  // torso
-      [sph, M4(0,0.89,0, 0.37,0.30,0.28), camoB],                  // hips
-      [box, M4(0,1.22,-0.21, 0.30,0.40,0.18), dark],               // pack
-      [sph, M4(0,1.63,0, 0.21,0.24,0.21), camoB],                  // hooded head
-      [box, M4(0,1.645,0.095, 0.11,0.035,0.03), skin],             // the eye slit
-      [sph, M4(-0.275,1.32,0.10, 0.11,0.30,0.12), camoA],          // left arm
-      [sph, M4( 0.275,1.30,0.22, 0.11,0.20,0.30), camoA],          // right arm, forward
-      [box, M4( 0.285,1.33,0.45, 0.05,0.05,0.22), steel],          // hilt
-      [box, M4( 0.285,1.37,0.95, 0.035,0.035,0.78), blade],        // the blade
-      [sph, M4(-0.10,0.45,0, 0.13,0.47,0.14), camoB],
-      [sph, M4( 0.10,0.45,0, 0.13,0.47,0.14), camoB],
-    ]);
-    const im=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({vertexColors:true}),Math.max(1,ARMY_N));
-    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    im.frustumCulled=false;im.count=ARMY_N;scene.add(im);
-    army.mesh=im;
-    army.x=new Float32Array(ARMY_N);army.z=new Float32Array(ARMY_N);army.y=new Float32Array(ARMY_N);
-    army.a=new Float32Array(ARMY_N);army.ph=new Float32Array(ARMY_N);
-    army.sp=new Float32Array(ARMY_N);army.cd=new Float32Array(ARMY_N);
-    army.hp=new Uint8Array(ARMY_N);army.st=new Uint8Array(ARMY_N);army.t=new Float32Array(ARMY_N);
-    army.tx=new Float32Array(ARMY_N);army.tz=new Float32Array(ARMY_N);  // station in the formation
-    // fall in behind you, in rings
-    for(let i=0;i<ARMY_N;i++){
-      const ring=Math.floor(Math.sqrt(i)*0.9)+1, step=i*2.39996;
-      const r=2.0+ring*0.85, ang=step;
-      army.tx[i]=Math.cos(ang)*r;army.tz[i]=Math.sin(ang)*r-r*0.35;
-      army.x[i]=START.x+army.tx[i];army.z[i]=START.z+army.tz[i];
-      army.y[i]=0;army.a[i]=0;army.ph[i]=Math.random()*6.283;
-      army.sp[i]=5.2+Math.random()*1.6;army.hp[i]=3;army.cd[i]=Math.random();
-    }
-    army.alive=ARMY_N;army.tick=0;
-  }
-  function updateArmy(dt){
-    if(!army.n)return;
-    const px=P.pos.x,pz=P.pos.z,py=P.pos.y,CELL=horde.CELL,cells=horde.cells;
-    army.tick=(army.tick+1)&3;
-    let standing=0;
-    for(let i=0;i<army.n;i++){
-      if(army.st[i]){
-        army.t[i]+=dt;
-        const fall=Math.min(1,army.t[i]/0.9);
-        hordeE.set(-Math.PI/2*fall,army.a[i],0,'YXZ');
-        hordeQ.setFromEuler(hordeE);
-        hordeP.set(army.x[i],army.y[i]+0.05*fall,army.z[i]);
-        hordeS.set(1,1,1);hordeM.compose(hordeP,hordeQ,hordeS);
-        army.mesh.setMatrixAt(i,hordeM);
-        continue;
-      }
-      standing++;
-      let x=army.x[i],z=army.z[i];
-      army.cd[i]-=dt;
-      // find something to kill: nearest standing zombie in the cells around him
-      let bj=-1,bd=9.0;
-      const cx=(x/CELL)|0,cz=(z/CELL)|0;
-      for(let ox=-2;ox<=2;ox++)for(let oz=-2;oz<=2;oz++){
-        const b=cells.get((cx+ox)*73856093^(cz+oz)*19349663);
-        if(!b)continue;
-        for(let q=0;q<b.length;q++){
-          const j=b[q];if(horde.st[j])continue;
-          const ddx=horde.x[j]-x,ddz=horde.z[j]-z,dd=Math.hypot(ddx,ddz);
-          if(dd<bd){bd=dd;bj=j;}
-        }
-      }
-      let tgx,tgz,chasing=false;
-      if(bj>=0){
-        chasing=true;tgx=horde.x[bj];tgz=horde.z[bj];
-        if(bd<1.3){
-          if(army.cd[i]<=0){
-            army.cd[i]=0.42;
-            horde.st[bj]=1;horde.t[bj]=0;horde.alive--;
-          }
-          tgx=x;tgz=z;
-        }
-        // a zombie this close gets its teeth in sometimes
-        if(bd<1.7&&Math.random()<dt*1.6){
-          if(--army.hp[i]<=0){army.st[i]=1;army.t[i]=0;army.alive--;standing--;continue;}
-        }
-      }else{
-        // no work: back to your station behind the Warrior
-        const c=Math.cos(P.face),sn=Math.sin(P.face);
-        tgx=px+army.tx[i]*c-army.tz[i]*sn;
-        tgz=pz-army.tx[i]*sn-army.tz[i]*c;
-      }
-      const dx=tgx-x,dz=tgz-z,d=Math.hypot(dx,dz);
-      if(d>(chasing?0.9:0.55)){
-        const sp=Math.min(d,(chasing?army.sp[i]*0.72:army.sp[i])*dt);
-        x+=dx/d*sp;z+=dz/d*sp;
-        army.a[i]=Math.atan2(dx,dz);
-        army.ph[i]+=dt*9;
-      }else army.ph[i]+=dt*1.6;
-      const pdx=x-px,pdz=z-pz,pd=Math.hypot(pdx,pdz);
-      const rise=py-army.y[i];
-      const flyNow=rise>4.0&&(P.flying||!P.onGround||py>40);
-      // walls, as with the horde: close up every frame, the rest a quarter at a
-      // time. Skipped in the air, or the ground snap would pull them back down.
-      if(!flyNow&&(pd<26||(i&3)===army.tick)){
-        const bx=blockedAt(x,army.z[i],army.y[i]),bz=blockedAt(army.x[i],z,army.y[i]);
-        if(bx)x=army.x[i];
-        if(bz)z=army.z[i];
-        if(bx&&bz&&blockedAt(x,z,army.y[i])){
-          const ex=(pd>0.01?-pdx/pd:1)*0.70,ez=(pd>0.01?-pdz/pd:0)*0.70;
-          if(!blockedAt(x+ex,z+ez,army.y[i])){x+=ex;z+=ez;}else{x-=ex;z-=ez;}
-        }
-        const gy=groundAt(x,z,army.y[i]+0.5);
-        army.y[i]+=(gy-army.y[i])*Math.min(1,dt*8);
-      }
-      // --- they fly after you ---
-      // Once you are off the ground and climbing they come up with you, in the
-      // same formation, and settle onto whatever is under them when you land.
-      if(flyNow){
-        const c=Math.cos(P.face),sn=Math.sin(P.face);
-        const nx=px+army.tx[i]*c-army.tz[i]*sn, nz=pz-army.tx[i]*sn-army.tz[i]*c;
-        const fdx=nx-x,fdz=nz-z,fd=Math.hypot(fdx,fdz)||1;
-        const st=Math.min(fd,16*dt);
-        x+=fdx/fd*st;z+=fdz/fd*st;
-        army.y[i]+=Math.min(rise,19*dt);
-        army.a[i]=P.face;
-        army.fly=1;
-        army.x[i]=x;army.z[i]=z;
-        hordeE.set(-0.22,army.a[i],0,'YXZ');hordeQ.setFromEuler(hordeE);
-        hordeP.set(x,army.y[i],z);hordeS.set(1,1,1);
-        hordeM.compose(hordeP,hordeQ,hordeS);army.mesh.setMatrixAt(i,hordeM);
-        continue;
-      }
-      if(pd>95||Math.abs(py-army.y[i])>26){
-        const c=Math.cos(P.face),sn=Math.sin(P.face);
-        const nx=px+army.tx[i]*c-army.tz[i]*sn, nz=pz-army.tx[i]*sn-army.tz[i]*c;
-        const gy=groundAt(nx,nz,py+0.6);
-        if(Math.abs(gy-py)<3.0&&!blockedAt(nx,nz,gy)){x=nx;z=nz;army.y[i]=gy;}
-      }
-      army.x[i]=x;army.z[i]=z;
-      const ph=army.ph[i];
-      hordeE.set(0,army.a[i],Math.sin(ph)*0.045,'YXZ');
-      hordeQ.setFromEuler(hordeE);
-      hordeP.set(x,army.y[i]+Math.abs(Math.sin(ph))*0.045,z);
-      hordeS.set(1,1,1);hordeM.compose(hordeP,hordeQ,hordeS);
-      army.mesh.setMatrixAt(i,hordeM);
-    }
-    army.mesh.instanceMatrix.needsUpdate=true;
-    $('army').textContent=standing+' still up';
-  }
-
-  function updateFoes(dt){
-    for(const f of foes){
-      const g=f.g;
-      if(f.down>0){
-        f.down=Math.min(1,f.down+dt*3.2);
-        g.rotation.x=-Math.PI/2*f.down;
-        g.userData.arms[0].rotation.x=0.3;g.userData.arms[1].rotation.x=-0.3;
-        continue;
-      }
-      if(f.hurt>0){f.hurt-=dt;g.userData.arms[0].rotation.x=-1.6;g.userData.arms[1].rotation.x=-1.6;g.rotation.z=0;
-        if(f.hurt<=0)f.state='chase';continue;}
-      const dpx=P.pos.x-g.position.x,dpz=P.pos.z-g.position.z,dpy=P.pos.y-g.position.y;
-      const dp=Math.hypot(dpx,dpz);
-      const dx=dpx,dz=dpz,dy=dpy,d=dp;
-      const sees=!disguised&&d<9&&Math.abs(dy)<2.2&&mission.phase==='active';
-      if(f.state==='idle'){
-        f.t-=dt;g.userData.legs[0].rotation.x=0;g.userData.legs[1].rotation.x=0;
-        g.rotation.z=Math.sin(time*0.9+f.walk)*0.045;                 // swaying on the spot
-        g.userData.arms[0].rotation.x=-0.95;g.userData.arms[1].rotation.x=-0.90;
-        if(sees){f.state='chase';toast('A zombie has seen you.',1800);}
-      }else if(f.state==='chase'){
-        if(!sees){f.state='idle';continue;}
-        g.rotation.y=Math.atan2(dx,dz);
-        if(d>1.35){
-          const sp=1.75*dt;                       // the dead are not quick
-          const nx=g.position.x+dx/d*sp,nz=g.position.z+dz/d*sp;
-          if(!blockedAt(nx,nz,g.position.y)){g.position.x=nx;g.position.z=nz;}
-          f.walk+=dt*5.2;
-          const a=Math.sin(f.walk)*0.52;
-          // one leg drags, so the gait limps
-          g.userData.legs[0].rotation.x=a;g.userData.legs[1].rotation.x=-a*0.45;
-          // arms stay out in front, swaying
-          g.userData.arms[0].rotation.x=-1.42+Math.sin(f.walk*0.8)*0.14;
-          g.userData.arms[1].rotation.x=-1.36-Math.sin(f.walk*0.8)*0.14;
-          g.rotation.z=Math.sin(f.walk)*0.075;
-          g.position.y+=Math.abs(Math.sin(f.walk))*0.015;
-        }else{f.state='wind';f.t=0.55;}
-      }else if(f.state==='wind'){
-        f.t-=dt;g.rotation.y=Math.atan2(dx,dz);
-        const k=1-Math.max(0,f.t)/0.55;
-        g.userData.arms[1].rotation.x=-2.2*k;g.userData.arms[0].rotation.x=0.4*k;
-        if(f.t<=0){
-          if(d<1.9&&Math.abs(dy)<1.6){
-            if(P.duck||P.dodgeT>0.16)toast('Ducked it.',900);
-            else hurtPlayer(7);
-          }
-          f.state='rec';f.t=0.55;
-        }
-      }else if(f.state==='rec'){
-        f.t-=dt;g.userData.arms[1].rotation.x=-0.6;
-        if(f.t<=0)f.state='chase';
-      }
-      if(dp<0.75&&dp>0.001){const push=(0.75-dp);P.pos.x-=dpx/dp*push*0.5;P.pos.z-=dpz/dp*push*0.5;}
-      const gy=groundAt(g.position.x,g.position.z,g.position.y+0.4);
-      g.position.y+=(gy-g.position.y)*Math.min(1,dt*8);
-    }
   }
 
   // ================= Update =================
@@ -2075,11 +1509,11 @@
   setDisguise(true);
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateHorde(dt);updateArmy(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateHorde(dt);updateArmy(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,setDisguise,isDisguised:()=>disguised,foes,horde,army,hordeKillNear,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,setDisguise,isDisguised:()=>disguised,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
