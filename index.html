@@ -34,12 +34,12 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 54: Rex the army dog</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 55: Rex, armed and airborne</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; V recentres the view &nbsp; Rex goes for the looters on his own
+    Left click or Q to strike with the spear &nbsp; V recentres the view &nbsp; Rex fights, shoots, flies and climbs after you
   </div>
   <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Rex: <span id="dog">at heel</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
@@ -1064,50 +1064,119 @@
   }
 
   // ================= Rex: the army dog =================
-  const dog={g:new THREE.Group(),vy:0,walk:0,bite:0,cd:0,stun:0,target:null,say:0,growl:0};
+  const dog={g:new THREE.Group(),vy:0,walk:0,bite:0,cd:0,stun:0,target:null,say:0,growl:0,
+             air:0,climb:0,shotCd:2.0};
   {
     const g=dog.g;
-    const furM=M(0x4a4038,0.95,0),furM2=M(0x2e2823,0.95,0),
-          vestM=new THREE.MeshStandardMaterial({map:texPack,roughness:0.94}),
-          noseM=M(0x15120f,0.6,0),eyeM=M(0x120f0c,0.4,0),tanM=M(0x6d5c45,0.95,0);
-    // body: chest and haunch, joined by a back
-    const chest=ball(0.125,furM,0,0.455,0.145,1.0,0.92,1.25);g.add(chest);
-    const haunch=ball(0.130,furM,0,0.440,-0.175,1.0,0.98,1.15);g.add(haunch);
-    g.add(mesh(new THREE.BoxGeometry(0.195,0.175,0.330),furM,0,0.450,-0.015));
-    // the tan underside dogs like this have
-    g.add(mesh(new THREE.BoxGeometry(0.150,0.070,0.330),tanM,0,0.372,-0.015));
-    // neck and head
-    const neck=mesh(new THREE.BoxGeometry(0.135,0.145,0.150),furM,0,0.535,0.230);
-    neck.rotation.x=-0.40;g.add(neck);
-    const head=new THREE.Group();head.position.set(0,0.610,0.315);g.add(head);
-    head.add(ball(0.092,furM,0,0,0,1.0,0.96,1.05));
-    head.add(mesh(new THREE.BoxGeometry(0.072,0.068,0.130),tanM,0,-0.022,0.098));     // muzzle
-    head.add(ball(0.020,noseM,0,-0.008,0.168,1.0,0.85,0.80));                          // nose
-    head.add(mesh(new THREE.BoxGeometry(0.062,0.016,0.100),furM2,0,-0.050,0.098));     // jaw
+    // a coat texture rather than flat paint, and a darker saddle over the back
+    const furTex=clothTex('#4b4138',6,5), satTex=clothTex('#2b241e',6,5);
+    const furM=new THREE.MeshStandardMaterial({map:furTex,roughness:0.97,metalness:0}),
+          satM=new THREE.MeshStandardMaterial({map:satTex,roughness:0.97,metalness:0}),
+          furM2=M(0x2b241e,0.97,0),tanM=M(0x7a6549,0.96,0),
+          vestM=new THREE.MeshStandardMaterial({map:texPack,roughness:0.92}),
+          noseM=M(0x15120f,0.45,0.05),eyeM=M(0x1d1510,0.25,0.1),
+          glint=new THREE.MeshBasicMaterial({color:0xe8e2d6}),
+          steelM=M(0x6a7066,0.45,0.75),plateM=M(0x3c4237,0.6,0.35);
+
+    // --- torso: a ribcage that tapers to a tucked waist, then the hindquarters ---
+    g.add(ball(0.132,furM,0,0.470,0.150,1.00,0.96,1.20));                 // ribcage
+    g.add(ball(0.104,furM,0,0.452,-0.020,0.92,0.88,1.05));                // tucked waist
+    g.add(ball(0.136,furM,0,0.455,-0.185,1.04,1.02,1.08));                // hindquarters
+    g.add(ball(0.085,furM,0,0.392,0.120,1.05,0.70,1.25));                 // deep chest
+    g.add(mesh(new THREE.BoxGeometry(0.150,0.062,0.300),tanM,0,0.378,-0.010));  // tan belly
+    // the saddle of darker fur across the back and shoulders
+    g.add(ball(0.126,satM,0,0.512,-0.020,1.02,0.52,1.62));
+    // shoulder and hip muscle
     for(const sx of [-1,1]){
-      head.add(ball(0.0135,eyeM,sx*0.040,0.018,0.060,1.0,1.0,0.7));                    // eye
-      const ear=mesh(new THREE.ConeGeometry(0.034,0.095,4),furM2,sx*0.049,0.085,-0.012);
-      ear.rotation.set(-0.12,Math.PI/4,sx*0.14);head.add(ear);                         // pricked ear
+      g.add(ball(0.062,furM,sx*0.090,0.462,0.145,0.80,1.05,1.05));
+      g.add(ball(0.068,furM,sx*0.092,0.448,-0.175,0.80,1.05,1.00));
+    }
+
+    // --- neck and head ---
+    { const n=seg(0.086,0.070,0.175,furM);n.position.set(0,0.635,0.215);n.rotation.x=-0.62;g.add(n); }
+    g.add(ball(0.072,satM,0,0.585,0.195,1.08,0.80,0.90));                 // ruff where neck meets shoulders
+    const head=new THREE.Group();head.position.set(0,0.650,0.330);g.add(head);
+    head.add(ball(0.078,furM,0,0,-0.006,1.00,0.98,1.02));                 // cranium
+    head.add(ball(0.060,furM,0,0.022,0.032,1.14,0.60,0.90));              // brow
+    for(const sx of [-1,1])head.add(ball(0.026,furM,sx*0.040,0.006,0.040,0.90,0.90,0.80)); // cheek
+    // muzzle: tapered, not a block
+    { const mz=new THREE.Mesh(new THREE.CylinderGeometry(0.040,0.030,0.125,12),tanM);
+      mz.rotation.x=Math.PI/2;mz.position.set(0,-0.014,0.108);mz.scale.set(1.0,1.0,0.80);head.add(mz); }
+    head.add(ball(0.0195,noseM,0,0.002,0.172,1.10,0.90,0.78));            // nose leather
+    for(const sx of [-1,1])head.add(ball(0.0062,furM2,sx*0.0105,0.004,0.183,1.0,1.3,0.7)); // nostrils
+    head.add(mesh(new THREE.BoxGeometry(0.056,0.020,0.098),furM2,0,-0.044,0.104));  // lower jaw
+    for(const sx of [-1,1]){                                              // a hint of teeth
+      head.add(mesh(new THREE.BoxGeometry(0.008,0.016,0.008),glint,sx*0.019,-0.030,0.150)); }
+    for(const sx of [-1,1]){
+      head.add(ball(0.0125,eyeM,sx*0.0395,0.019,0.058,1.0,1.0,0.75));     // eye
+      head.add(ball(0.0038,glint,sx*0.0425,0.026,0.067,1.0,1.0,0.6));     // catchlight
+      head.add(ball(0.019,furM,sx*0.0415,0.034,0.050,1.1,0.55,0.8));      // brow fold above it
+      // ear: an outer cone with a lighter inner surface
+      const earG=new THREE.Group();earG.position.set(sx*0.050,0.072,-0.010);
+      earG.rotation.set(-0.16,sx*0.30,sx*0.17);head.add(earG);
+      const ear=mesh(new THREE.ConeGeometry(0.033,0.105,5),furM2,0,0.050,0);
+      ear.scale.z=0.55;earG.add(ear);
+      const inner=mesh(new THREE.ConeGeometry(0.022,0.078,5),tanM,0,0.046,0.012);
+      inner.scale.z=0.42;earG.add(inner);
     }
     dog.head=head;
-    // legs: front pair and back pair, each a thigh and a shin
+
+    // --- legs: thigh, shin, pastern and paw, with toes ---
     dog.legs=[];
-    for(const [sx,sz,fr] of [[-1,0.145,1],[1,0.145,1],[-1,-0.165,0],[1,-0.165,0]]){
-      const hip=new THREE.Group();hip.position.set(sx*0.080,0.420,sz);g.add(hip);
-      hip.add(seg(0.034,0.026,0.230,furM));
-      const low=new THREE.Group();low.position.y=-0.230;hip.add(low);
-      low.add(seg(0.026,0.021,0.175,furM));
-      const paw=mesh(new THREE.BoxGeometry(0.056,0.040,0.082),furM2,0,-0.195,0.014);low.add(paw);
-      dog.legs.push({hip,low,fr});
+    for(const [sx,sz,fr] of [[-1,0.150,1],[1,0.150,1],[-1,-0.175,0],[1,-0.175,0]]){
+      const hip=new THREE.Group();hip.position.set(sx*0.082,0.430,sz);g.add(hip);
+      hip.add(ball(0.044,furM,0,-0.010,0,1.0,1.1,1.0));
+      hip.add(seg(0.038,0.025,0.225,furM));
+      const low=new THREE.Group();low.position.y=-0.225;hip.add(low);
+      low.add(ball(0.027,furM,0,0,0));                                    // knee / hock
+      low.add(seg(0.025,0.018,0.160,furM));
+      const paw=new THREE.Group();paw.position.y=-0.160;low.add(paw);
+      paw.add(seg(0.018,0.016,0.038,furM2));
+      paw.add(ball(0.030,furM2,0,-0.048,0.012,1.0,0.60,1.30));            // foot
+      for(let t=-1;t<=1;t++)paw.add(ball(0.0115,furM2,t*0.016,-0.052,0.038,1.0,0.75,1.0)); // toes
+      dog.legs.push({hip,low,paw,fr});
     }
-    // tail
-    const tail=new THREE.Group();tail.position.set(0,0.520,-0.285);g.add(tail);
-    tail.add(seg(0.030,0.014,0.265,furM));tail.rotation.x=2.25;dog.tail=tail;
-    // working vest and harness, same camo as the pack
-    g.add(mesh(new THREE.BoxGeometry(0.205,0.140,0.250),vestM,0,0.470,-0.010));
-    g.add(mesh(new THREE.BoxGeometry(0.215,0.095,0.028),vestM,0,0.455,0.125));
-    for(const sx of [-1,1])g.add(mesh(new THREE.BoxGeometry(0.030,0.022,0.075),M(0x5a5f52,0.55,0.5),sx*0.105,0.470,0.040));
-    g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+
+    // --- tail in two segments, so it can curl ---
+    const tail=new THREE.Group();tail.position.set(0,0.530,-0.300);g.add(tail);
+    const t1=seg(0.028,0.019,0.165,furM);tail.add(t1);
+    const tail2=new THREE.Group();tail2.position.y=-0.165;tail.add(tail2);
+    tail2.add(seg(0.019,0.010,0.150,furM2));
+    tail.rotation.x=2.25;dog.tail=tail;dog.tail2=tail2;
+
+    // --- armoured working vest, weapons and thrusters ---
+    g.add(mesh(new THREE.BoxGeometry(0.212,0.145,0.265),vestM,0,0.482,-0.010));
+    g.add(mesh(new THREE.BoxGeometry(0.222,0.100,0.030),vestM,0,0.462,0.128));
+    for(const sx of [-1,1]){
+      g.add(mesh(new THREE.BoxGeometry(0.030,0.024,0.080),steelM,sx*0.108,0.482,0.040));
+      g.add(mesh(new THREE.BoxGeometry(0.075,0.095,0.130),plateM,sx*0.118,0.470,-0.020)); // flank plate
+    }
+    g.add(mesh(new THREE.BoxGeometry(0.150,0.028,0.170),plateM,0,0.556,-0.010));          // spine plate
+    // a dart launcher on each shoulder
+    dog.muzzles=[];
+    for(const sx of [-1,1]){
+      const L=new THREE.Group();L.position.set(sx*0.085,0.585,0.035);g.add(L);
+      L.add(mesh(new THREE.BoxGeometry(0.046,0.040,0.105),plateM,0,0,0));
+      const bar=new THREE.Mesh(new THREE.CylinderGeometry(0.0115,0.0115,0.115,8),steelM);
+      bar.rotation.x=Math.PI/2;bar.position.z=0.085;L.add(bar);
+      L.add(mesh(new THREE.BoxGeometry(0.030,0.018,0.028),steelM,0,0.028,0.020));
+      dog.muzzles.push(L);
+    }
+    // collar with a tag
+    { const c=mesh(new THREE.TorusGeometry(0.072,0.013,6,16),plateM,0,0.600,0.195);
+      c.rotation.x=1.25;g.add(c);
+      g.add(mesh(new THREE.BoxGeometry(0.026,0.030,0.008),steelM,0,0.545,0.250)); }
+    // thrusters under the flanks, lit only when he flies
+    dog.jets=[];
+    for(const sx of [-1,1]){
+      const pod=mesh(new THREE.BoxGeometry(0.052,0.058,0.120),plateM,sx*0.120,0.415,-0.055);
+      g.add(pod);
+      const fl=mesh(new THREE.ConeGeometry(0.030,0.150,8),
+        new THREE.MeshBasicMaterial({color:0x7fc8ff,transparent:true,opacity:0.85}),
+        sx*0.120,0.330,-0.055);
+      fl.rotation.x=Math.PI;fl.visible=false;g.add(fl);dog.jets.push(fl);
+    }
+    g.traverse(o=>{if(o.isMesh&&o.material!==glint)o.castShadow=true;});
   }
   dog.g.position.set(START.x-1.5,0,START.z+1.1);scene.add(dog.g);
   function dogSay(t){ if(dog.say>0)return; dog.say=4; toast('Rex: '+t,1600); }
@@ -1131,9 +1200,39 @@
     if(!blockedAt(g.position.x,nz,g.position.y))g.position.z=nz;
     return st;
   }
+  // the dart he fires from the shoulder launchers
+  const darts=[];
+  const dartGeo=new THREE.CylinderGeometry(0.014,0.014,0.26,6);
+  const dartMat=new THREE.MeshBasicMaterial({color:0xbfe9ff});
+  function dogShoot(f){
+    const from=new V3(dog.g.position.x,dog.g.position.y+0.60,dog.g.position.z);
+    const to=new V3(f.g.position.x,f.g.position.y+1.05,f.g.position.z);
+    const dir=to.clone().sub(from).normalize();
+    const m=new THREE.Mesh(dartGeo,dartMat);
+    m.position.copy(from);m.quaternion.setFromUnitVectors(new V3(0,1,0),dir);
+    scene.add(m);darts.push({m,dir,t:0,foe:f});
+    for(const L of dog.muzzles)L.position.z-=0.02;                 // recoil, eased back below
+    shake=Math.max(shake,0.05);
+  }
+  function updateDarts(dt){
+    for(let i=darts.length-1;i>=0;i--){
+      const d=darts[i];d.t+=dt;
+      d.m.position.addScaledVector(d.dir,34*dt);
+      const f=d.foe;
+      const hit=!f.down&&Math.hypot(d.m.position.x-f.g.position.x,d.m.position.z-f.g.position.z)<0.55
+                && Math.abs(d.m.position.y-(f.g.position.y+1.05))<0.9;
+      if(hit||d.t>1.1||blockedAt(d.m.position.x,d.m.position.z,d.m.position.y-0.9)){
+        if(hit)foeHit(f,dog.g.position.x,dog.g.position.z);
+        scene.remove(d.m);darts.splice(i,1);
+      }
+    }
+    for(const L of dog.muzzles)L.position.z+=(0.035-L.position.z)*Math.min(1,dt*9);
+  }
   function updateDog(dt){
     const g=dog.g;
     dog.cd=Math.max(0,dog.cd-dt);dog.say=Math.max(0,dog.say-dt);
+    dog.shotCd=Math.max(0,dog.shotCd-dt);
+    updateDarts(dt);
     // knocked back: he rolls, then gets up
     if(dog.stun>0){
       dog.stun-=dt;g.rotation.z=-Math.PI/2.4*Math.min(1,dog.stun/0.5);
@@ -1155,9 +1254,62 @@
         if(placed)break;
       }
     }
+    // --- up the wall with you, or through the air after you ---
+    const gy0=groundAt(g.position.x,g.position.z,g.position.y+0.4);
+    const rise=P.pos.y-g.position.y;
+    const wantClimb=P.climbing&&rise>0.8;
+    const wantAir=!wantClimb&&rise>2.2&&(P.flying||!P.onGround||rise>3.2);
+    if(wantClimb||wantAir){
+      dog.air=Math.min(1,dog.air+dt*5);
+      dog.climb=wantClimb?Math.min(1,dog.climb+dt*6):Math.max(0,dog.climb-dt*6);
+      // chase the player in three dimensions
+      const tx=P.pos.x-Math.sin(P.face)*(wantClimb?0.0:1.1),
+            tz=P.pos.z-Math.cos(P.face)*(wantClimb?0.0:1.1),
+            ty=P.pos.y+(wantClimb?-0.35:0.15);
+      const dx=tx-g.position.x,dy=ty-g.position.y,dz=tz-g.position.z;
+      const d=Math.hypot(dx,dy,dz)||1,sp=(wantClimb?4.2:9.0)*dt;
+      const st=Math.min(d,sp);
+      const nx=g.position.x+dx/d*st,nz=g.position.z+dz/d*st;
+      if(!blockedAt(nx,g.position.z,g.position.y))g.position.x=nx;
+      if(!blockedAt(g.position.x,nz,g.position.y))g.position.z=nz;
+      g.position.y+=dy/d*st;
+      let a=Math.atan2(P.pos.x-g.position.x,P.pos.z-g.position.z)-g.rotation.y;
+      g.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*7);
+      dog.vy=0;
+      // legs tucked in the air, splayed and reaching on a wall
+      const kk=Math.min(1,dt*9);
+      for(let i=0;i<4;i++){const L=dog.legs[i];
+        if(dog.climb>0.5){
+          const ph=time*7+i*1.6, reach=-1.25+Math.sin(ph)*0.55;
+          L.hip.rotation.x+=(reach-L.hip.rotation.x)*kk;
+          L.low.rotation.x+=((0.85+Math.sin(ph)*0.35)-L.low.rotation.x)*kk;
+          L.hip.rotation.z+=((i%2?1:-1)*0.42-L.hip.rotation.z)*kk;
+        }else{
+          L.hip.rotation.x+=(0.85-L.hip.rotation.x)*kk;
+          L.low.rotation.x+=(-1.35-L.low.rotation.x)*kk;
+          L.hip.rotation.z+=(0-L.hip.rotation.z)*kk;
+        }
+      }
+      g.rotation.x=dog.climb>0.5?-1.15:-0.22;        // nose up on a wall, level in the air
+      dog.tail.rotation.x=1.95;dog.tail2.rotation.x=0.25;
+      for(const fl of dog.jets){fl.visible=dog.climb<0.5;fl.scale.y=0.7+Math.random()*0.7;}
+      dog.head.rotation.x=0;
+      $('dog').textContent=dog.climb>0.5?'climbing':'flying';
+      return;
+    }
+    dog.air=Math.max(0,dog.air-dt*5);dog.climb=Math.max(0,dog.climb-dt*6);
+    for(const fl of dog.jets)fl.visible=false;
+    g.rotation.x+=(0-g.rotation.x)*Math.min(1,dt*8);
+    for(const L of dog.legs)L.hip.rotation.z+=(0-L.hip.rotation.z)*Math.min(1,dt*8);
+
     let moved=0,sprinting=false;
     const foe=mission.phase==='active'?dogNearestFoe():null;
     dog.target=foe;
+    // shoulder launchers: he shoots what he cannot reach yet
+    if(foe&&dog.shotCd<=0){
+      const sd=Math.hypot(foe.g.position.x-g.position.x,foe.g.position.z-g.position.z);
+      if(sd>2.0&&sd<11){dog.shotCd=1.9;dogShoot(foe);}
+    }
     if(foe){
       const fx=foe.g.position.x,fz=foe.g.position.z;
       const d=Math.hypot(fx-g.position.x,fz-g.position.z);
@@ -1194,7 +1346,7 @@
     }
     // tail: wags beside you, straight out when he is going in
     time&&0;
-    dog.tail.rotation.x=foe?2.75:2.25;
+    dog.tail.rotation.x=foe?2.75:2.25;dog.tail2.rotation.x+=(0-dog.tail2.rotation.x)*Math.min(1,dt*8);
     dog.tail.rotation.y=foe?0:Math.sin(time*9)*0.45;
     const gy=groundAt(g.position.x,g.position.z,g.position.y+0.4);
     if(g.position.y>gy+0.05){dog.vy-=18*dt;g.position.y=Math.max(gy,g.position.y+dog.vy*dt);if(g.position.y<=gy)dog.vy=0;}
@@ -1688,7 +1840,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateDog(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,dog,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,spearHand,spearBack,spear,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateDog(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,dog,darts,dogShoot,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,spearHand,spearBack,spear,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
