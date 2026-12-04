@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 63: a thousand of your own</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 64: fly to the moon</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -99,6 +99,7 @@
   sun.target=new THREE.Object3D();scene.add(sun.target);
   scene.add(sun);
   const V3=THREE.Vector3;
+  const MOON={x:95,z:-110,y:185,R:108,rise:30,RIM:185-30*0.8};
 
   // ================= World / collision =================
   const FH=3.6,FLOORS=12,BC={x:18,z:-18};
@@ -145,15 +146,7 @@
       g.save();g.translate(x,y);g.scale(2.6,0.5);g.translate(-x,-y);
       g.fillStyle=cg;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.restore();
     }
-    // the moon, with a soft halo
-    { const mx=760,my=96;
-      const hg=g.createRadialGradient(mx,my,4,mx,my,96);
-      hg.addColorStop(0,'rgba(206,218,245,0.42)');hg.addColorStop(1,'rgba(206,218,245,0)');
-      g.fillStyle=hg;g.beginPath();g.arc(mx,my,96,0,7);g.fill();
-      g.fillStyle='#e8eefc';g.beginPath();g.arc(mx,my,26,0,7);g.fill();
-      g.fillStyle='rgba(176,188,214,0.55)';
-      for(const [ox,oy,orr] of [[-9,-6,6.5],[7,4,5],[-3,9,4],[12,-9,3.2],[1,-11,3]]){
-        g.beginPath();g.arc(mx+ox,my+oy,orr,0,7);g.fill(); } }
+    // no painted moon: there is a real one hanging over the city
     const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;})();
   const skyDome=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false,depthWrite:false}));
   skyDome.renderOrder=-1;scene.add(skyDome);
@@ -892,7 +885,8 @@
   let attackQueued=false;
   const ov=(c,c0)=>c.alive&&true;
   function overlapXZ(c,x,z){return x>c.x0-R&&x<c.x1+R&&z>c.z0-R&&z<c.z1+R;}
-  function groundAt(x,z,feet){let g=0;const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(c.y1<=feet+STEP&&c.y1>g&&overlapXZ(c,x,z))g=c.y1;}return g;}
+  function groundAt(x,z,feet){let g=0;
+    if(feet>MOON.y-60){const m=moonH(x,z);if(m!==null&&m<=feet+STEP)return m;}const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(c.y1<=feet+STEP&&c.y1>g&&overlapXZ(c,x,z))g=c.y1;}return g;}
   function blockedAt(x,z,feet){const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(feet+STEP<c.y1&&feet+H>c.y0&&overlapXZ(c,x,z))return true;}return false;}
   function pointIn(x,y,z){const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(c.alive&&x>=c.x0&&x<=c.x1&&y>=c.y0&&y<=c.y1&&z>=c.z0&&z<=c.z1)return c;}return null;}
   const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
@@ -1122,6 +1116,87 @@
     $('hpfill').style.width=P.hp+'%';$('hpn').textContent=P.hp;
     if(P.hp<=0){toast('You were beaten back.',2500);fail();}
   }
+  // ================= the moon =================
+  // A real body you can fly to and walk on. The top you stand on is a height
+  // field, so craters are bowls you can walk down into; the underside is a dome
+  // so that from the street it reads as a ball hanging in the sky.
+
+  const CRATERS=[];
+  {
+    const seedr=(()=>{let r=20260412;return()=>(r=(r*1103515245+12345)&0x7fffffff)/0x7fffffff;})();
+    // a few big ones you can climb down into, and a scatter of small ones
+    const big=[[-38,-20,26,24],[30,26,31,28],[6,-52,22,20],[-56,42,19,16],[58,-44,17,14]];
+    for(const [cx,cz,r,d] of big)CRATERS.push({cx,cz,r,d,walk:true});
+    for(let i=0;i<34;i++){
+      const a=seedr()*6.283,rr=seedr()*96;
+      CRATERS.push({cx:Math.cos(a)*rr,cz:Math.sin(a)*rr,r:3+seedr()*8,d:0.6+seedr()*2.4,walk:false});
+    }
+  }
+  function moonH(x,z){
+    const dx=x-MOON.x,dz=z-MOON.z,d2=dx*dx+dz*dz;
+    if(d2>MOON.R*MOON.R)return null;
+    const d=Math.sqrt(d2),t=d/MOON.R;
+    let h=MOON.y+MOON.rise*(1-t*t);                 // gentle dome
+    h-=Math.pow(t,6)*MOON.rise*0.8;                 // the rim rolls away at the edge
+    for(let i=0;i<CRATERS.length;i++){
+      const c=CRATERS[i];
+      const ex=dx-c.cx,ez=dz-c.cz,e=Math.hypot(ex,ez);
+      if(e>c.r*1.22)continue;
+      if(e<c.r){                                     // the bowl
+        const u=e/c.r;
+        h-=c.d*(1-u*u)*(1-u*u);
+      }else{                                         // the raised lip around it
+        const u=(e-c.r)/(c.r*0.22);
+        h+=c.d*0.16*(1-u)*(1-u);
+      }
+    }
+    return h;
+  }
+  function onMoon(x,z,feet){
+    if(feet<MOON.y-60)return null;
+    return moonH(x,z);
+  }
+  {
+    // --- the surface you walk on ---
+    const SEG=112,span=MOON.R*2;
+    const g=new THREE.PlaneGeometry(span,span,SEG,SEG);
+    g.rotateX(-Math.PI/2);
+    const pos=g.attributes.position;
+    const col=new Float32Array(pos.count*3);
+    const base=new THREE.Color(0x9a988f),shade=new THREE.Color(0x5e5d58);
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i)+MOON.x,z=pos.getZ(i)+MOON.z;
+      const h=moonH(x,z);
+      if(h===null){
+        // past the rim: tuck the skirt under, so there is no hard edge
+        // collapse everything past the rim onto the rim circle, so the square
+        // the grid started as leaves no sheet hanging around the edge
+        const dx=x-MOON.x,dz=z-MOON.z,d=Math.hypot(dx,dz)||1;
+        pos.setX(i,dx/d*MOON.R);pos.setZ(i,dz/d*MOON.R);
+        pos.setY(i,MOON.RIM);
+      }else pos.setY(i,h);
+      const g1=0.72+Math.random()*0.28;
+      const c=base.clone().lerp(shade,1-g1);
+      col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;
+    }
+    g.setAttribute('color',new THREE.BufferAttribute(col,3));
+    g.computeVertexNormals();
+    const surf=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,emissive:0x2e3440,fog:false}));
+    surf.position.x=MOON.x;surf.position.z=MOON.z;surf.receiveShadow=false;surf.castShadow=false;
+    scene.add(surf);
+    // --- the underside, so it is a ball from below ---
+    // the belly: a hemisphere hanging from the rim, so from the street it is a ball
+    const under=new THREE.Mesh(new THREE.SphereGeometry(MOON.R*1.005,44,22,0,Math.PI*2,Math.PI*0.5,Math.PI*0.5),
+      new THREE.MeshLambertMaterial({color:0x6f6e67,emissive:0x737e93,fog:false}));
+    under.castShadow=false;under.receiveShadow=false;
+    under.position.set(MOON.x,MOON.RIM+1.0,MOON.z);scene.add(under);
+    // a pale glow around it so it reads as the moon from the street
+    const halo=new THREE.Mesh(new THREE.SphereGeometry(MOON.R*1.22,24,16),
+      new THREE.MeshBasicMaterial({color:0xaebdd8,transparent:true,opacity:0.11,
+        side:THREE.BackSide,depthWrite:false,fog:false}));
+    halo.position.set(MOON.x,MOON.RIM-MOON.R*0.35,MOON.z);scene.add(halo);
+  }
+
   // ================= the horde =================
   // Thousands of them, so each one is a single instance of one merged body.
   // Nothing here allocates per frame and nothing is checked against every other
@@ -1202,11 +1277,24 @@
     horde.t=new Float32Array(HORDE_N);     // time since killed
     // scatter them over the streets, never inside a building
     let placed=0,guard=0;
+    const MOONSHARE=Math.floor(HORDE_N*0.34);
     while(placed<HORDE_N&&guard<HORDE_N*60){
       guard++;
-      const x=(Math.random()*2-1)*150, z=(Math.random()*2-1)*150;
+      let x,z,gy;
+      if(placed<MOONSHARE){                                     // the dead on the moon
+        const a=Math.random()*6.283,rr=Math.sqrt(Math.random())*(MOON.R-8);
+        x=MOON.x+Math.cos(a)*rr;z=MOON.z+Math.sin(a)*rr;
+        const m=moonH(x,z);
+        if(m===null)continue;
+        horde.x[placed]=x;horde.z[placed]=z;horde.y[placed]=m;
+        horde.a[placed]=Math.random()*6.283;
+        horde.ph[placed]=Math.random()*6.283;
+        horde.sp[placed]=1.35+Math.random()*0.75;
+        placed++;continue;
+      }
+      x=(Math.random()*2-1)*150; z=(Math.random()*2-1)*150;
       if(Math.hypot(x-START.x,z-START.z)<14)continue;          // not on top of you
-      const gy=groundAt(x,z,1.2);
+      gy=groundAt(x,z,1.2);
       if(gy>0.8||blockedAt(x,z,gy))continue;
       horde.x[placed]=x;horde.z[placed]=z;horde.y[placed]=gy;
       horde.a[placed]=Math.random()*6.283;
@@ -1434,8 +1522,11 @@
         army.ph[i]+=dt*9;
       }else army.ph[i]+=dt*1.6;
       const pdx=x-px,pdz=z-pz,pd=Math.hypot(pdx,pdz);
-      // walls, as with the horde: close up every frame, the rest a quarter at a time
-      if(pd<26||(i&3)===army.tick){
+      const rise=py-army.y[i];
+      const flyNow=rise>4.0&&(P.flying||!P.onGround||py>40);
+      // walls, as with the horde: close up every frame, the rest a quarter at a
+      // time. Skipped in the air, or the ground snap would pull them back down.
+      if(!flyNow&&(pd<26||(i&3)===army.tick)){
         const bx=blockedAt(x,army.z[i],army.y[i]),bz=blockedAt(army.x[i],z,army.y[i]);
         if(bx)x=army.x[i];
         if(bz)z=army.z[i];
@@ -1446,8 +1537,25 @@
         const gy=groundAt(x,z,army.y[i]+0.5);
         army.y[i]+=(gy-army.y[i])*Math.min(1,dt*8);
       }
-      // left too far behind — up a tower, across the city — they catch up
-      if(pd>95||Math.abs(py-army.y[i])>9){
+      // --- they fly after you ---
+      // Once you are off the ground and climbing they come up with you, in the
+      // same formation, and settle onto whatever is under them when you land.
+      if(flyNow){
+        const c=Math.cos(P.face),sn=Math.sin(P.face);
+        const nx=px+army.tx[i]*c-army.tz[i]*sn, nz=pz-army.tx[i]*sn-army.tz[i]*c;
+        const fdx=nx-x,fdz=nz-z,fd=Math.hypot(fdx,fdz)||1;
+        const st=Math.min(fd,16*dt);
+        x+=fdx/fd*st;z+=fdz/fd*st;
+        army.y[i]+=Math.min(rise,19*dt);
+        army.a[i]=P.face;
+        army.fly=1;
+        army.x[i]=x;army.z[i]=z;
+        hordeE.set(-0.22,army.a[i],0,'YXZ');hordeQ.setFromEuler(hordeE);
+        hordeP.set(x,army.y[i],z);hordeS.set(1,1,1);
+        hordeM.compose(hordeP,hordeQ,hordeS);army.mesh.setMatrixAt(i,hordeM);
+        continue;
+      }
+      if(pd>95||Math.abs(py-army.y[i])>26){
         const c=Math.cos(P.face),sn=Math.sin(P.face);
         const nx=px+army.tx[i]*c-army.tz[i]*sn, nz=pz-army.tx[i]*sn-army.tz[i]*c;
         const gy=groundAt(nx,nz,py+0.6);
@@ -1645,7 +1753,7 @@
       if(sprint&&P.speed>5){P.vy=10.5;P.flipT=0.78;}      // a running jump turns into a flip
     }
     P.flying=!!flyKey;
-    if(P.flying){P.vy=Math.min(P.vy+40*dt,8);P.onGround=false;}else P.vy-=26*dt;
+    if(P.flying){const top=P.pos.y>45?17:8;P.vy=Math.min(P.vy+40*dt,top);P.onGround=false;}else P.vy-=26*dt;
     const oldFeet=P.pos.y;
     P.pos.y+=P.vy*dt;
     if(P.vy>0){ // ceiling
