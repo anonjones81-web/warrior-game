@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 44: back to the rescue</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 45: Scout joins you</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    V recentres the view
+    Left click or Q to strike &nbsp; V recentres the view &nbsp; Scout follows you and fights for you
   </div>
-  <div id="state" class="panel">State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Scout: <span id="ally">with you</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -705,11 +705,12 @@
 
   // ================= Player =================
   const P={gv:new THREE.Vector3(),pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
-           stuckT:0,land:0,landT:0,spaceT:0,
+           hp:100,inv:0,atkT:0,atkCd:0,combo:0,hitDone:false,stuckT:0,land:0,landT:0,spaceT:0,
            duck:false,dodgeT:0,dodgeX:0,dodgeZ:0,flipT:0,tapKey:'',tapT:0};
   const R=0.4,H=1.9,STEP=0.42;
   let camYaw=0,camPitch=0.35;
   const keys={};
+  let attackQueued=false;
   const ov=(c,c0)=>c.alive&&true;
   function overlapXZ(c,x,z){return x>c.x0-R&&x<c.x1+R&&z>c.z0-R&&z<c.z1+R;}
   function groundAt(x,z,feet){let g=0;const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(c.y1<=feet+STEP&&c.y1>g&&overlapXZ(c,x,z))g=c.y1;}return g;}
@@ -763,6 +764,7 @@
   addEventListener('keydown',e=>{
     keys[e.code]=true;
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
+    if(e.code==='KeyQ'&&!e.repeat&&mission.phase==='active')attackQueued=true;
     if(e.code==='KeyV'&&!e.repeat)recentreCam(true);
     if(!e.repeat&&mission.phase==='active'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD'].includes(e.code)){
       const k=e.code.replace('Key','').replace('Arrow','');
@@ -793,7 +795,8 @@
   let lookIdle=9;
   function look(dx,dy){if(dx||dy)lookIdle=0;camYaw-=dx*0.0035;camPitch=Math.max(-0.4,Math.min(1.2,camPitch+dy*0.0035));}
   addEventListener('mousemove',e=>{if(locked||dragging)look(e.movementX,e.movementY);});
-  renderer.domElement.addEventListener('mousedown',e=>{dragging=true;});
+  renderer.domElement.addEventListener('mousedown',e=>{dragging=true;
+    if(mission.phase==='active'&&e.button===0)attackQueued=true;});
   renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
   addEventListener('mouseup',()=>{dragging=false;});
 
@@ -848,7 +851,8 @@
   function retry(){
     const c=mission.cp;
     P.pos.copy(c.pos);P.vy=0;P.climbing=false;P.onGround=false;
-    mission.t=c.t;
+    mission.t=c.t;P.hp=100;P.inv=0;$('hpfill').style.width='100%';$('hpn').textContent='100';
+    for(const f of foes)resetFoe(f);ally.stun=0;ally.g.rotation.x=0;
     const vs=c.vs||victims.map(()=>'trapped');
     let sn=0;
     victims.forEach((v,i)=>{
@@ -863,6 +867,200 @@
 
   function fail(){mission.phase='failed';$('failcp').textContent='You will restart from the last checkpoint ('+mission.cp.name+').';$('fail').style.display='flex';try{document.exitPointerLock();}catch(e){}}
   function complete(){mission.phase='complete';$('donetime').textContent='Time taken: '+fmt(mission.t)+' · Checkpoints reached: '+mission.cps;$('done').style.display='flex';try{document.exitPointerLock();}catch(e){}}
+
+  // ================= Looters =================
+  const foes=[];
+  const FOE_SPOTS=[{fl:1,x:3.2,z:3.6},{fl:3,x:1.6,z:-1.2},{fl:5,x:2.6,z:3.2},{fl:7,x:2.2,z:-3.4},
+    {street:[13.5,0,-6.5]},{street:[24.0,0,-4.0]}];
+  for(const d of FOE_SPOTS){
+    const g=makePerson(0x4e4336,0x2c2c31,0x191512);
+    const p=d.street?new V3(d.street[0],d.street[1],d.street[2]):L(d.x,d.z);
+    if(!d.street)p.y=d.fl*FH;
+    g.position.copy(p);g.rotation.y=Math.random()*6.28;scene.add(g);
+    foes.push({g,home:p.clone(),hp:3,state:'idle',t:Math.random()*2,hurt:0,down:0,fl:d.fl||0,walk:0});
+  }
+  function resetFoe(f){f.g.position.copy(f.home);f.g.rotation.set(0,Math.random()*6.28,0);
+    f.hp=3;f.state='idle';f.t=Math.random()*2;f.hurt=0;f.down=0;}
+  function foeHit(f,fromX,fromZ){
+    if(f.down)return;
+    f.hp--;f.hurt=0.32;f.state='hurt';
+    const d=Math.hypot(f.g.position.x-fromX,f.g.position.z-fromZ)||1;
+    f.g.position.x+=(f.g.position.x-fromX)/d*0.32;f.g.position.z+=(f.g.position.z-fromZ)/d*0.32;
+    if(f.hp<=0){f.down=0.001;f.state='down';toast('Looter down.',1400);}
+  }
+  function strike(){
+    if(P.atkCd>0||mission.phase!=='active'||P.climbing)return;
+    P.atkCd=P.atkT>0.04?0.30:0.38;P.atkT=P.atkCd;P.combo=(P.combo+1)%4;P.hitDone=false;
+  }
+  const MOVES=[{reach:1.9,arc:0.35,hits:1},{reach:2.0,arc:0.35,hits:1},
+               {reach:2.5,arc:0.05,hits:1},{reach:2.4,arc:-0.5,hits:2}];
+  function applyStrike(){
+    const m=MOVES[P.combo],fx=Math.sin(P.face),fz=Math.cos(P.face);let any=false;
+    for(const f of foes){
+      if(f.down)continue;
+      const dx=f.g.position.x-P.pos.x,dz=f.g.position.z-P.pos.z,dy=f.g.position.y-P.pos.y;
+      const d=Math.hypot(dx,dz);
+      if(d>m.reach||Math.abs(dy)>1.6)continue;
+      if((dx*fx+dz*fz)/(d||1)<m.arc)continue;
+      for(let i=0;i<m.hits;i++)foeHit(f,P.pos.x,P.pos.z);
+      any=true;
+    }
+    if(any)shake=Math.max(shake,m.hits>1?0.2:0.12);
+  }
+  function hurtPlayer(n){
+    if(P.inv>0)return;
+    P.hp=Math.max(0,P.hp-n);P.inv=0.8;shake=Math.max(shake,0.25);
+    $('hpfill').style.width=P.hp+'%';$('hpn').textContent=P.hp;
+    if(P.hp<=0){toast('You were beaten back.',2500);fail();}
+  }
+
+  // ================= Scout: one partner who follows you and fights =================
+  const ally={g:makePerson(0x2f6f6a,0x27303a,0x3a2a1e),vy:0,walk:0,swing:0,cd:0,stun:0,target:null,say:0};
+  ally.g.position.set(START.x+1.4,0,START.z+1.2);scene.add(ally.g);
+  { const band=mesh(new THREE.TorusGeometry(0.112,0.016,6,14),M(0xcf8b3a,0.6,0.25),0,1.70,0);
+    band.rotation.x=Math.PI/2;ally.g.add(band); }                 // so you can tell her apart
+  function allySay(t){ if(ally.say>0)return; ally.say=4; toast('Scout: '+t,2000); }
+  function allyNearestFoe(){
+    let best=null,bd=10;
+    for(const f of foes){
+      if(f.down)continue;
+      const d=Math.hypot(f.g.position.x-ally.g.position.x,f.g.position.z-ally.g.position.z);
+      if(Math.abs(f.g.position.y-ally.g.position.y)>2.4)continue;
+      if(d<bd){bd=d;best=f;}
+    }
+    return best;
+  }
+  function allyStep(dt,tx,tz,sp){
+    const g=ally.g,dx=tx-g.position.x,dz=tz-g.position.z,d=Math.hypot(dx,dz);
+    if(d<0.05)return 0;
+    g.rotation.y+=(()=>{let a=Math.atan2(dx,dz)-g.rotation.y;return Math.atan2(Math.sin(a),Math.cos(a));})()*Math.min(1,dt*9);
+    const st=Math.min(d,sp*dt),nx=g.position.x+dx/d*st,nz=g.position.z+dz/d*st;
+    if(!blockedAt(nx,g.position.z,g.position.y))g.position.x=nx;
+    if(!blockedAt(g.position.x,nz,g.position.y))g.position.z=nz;
+    return st;
+  }
+  function updateAlly(dt){
+    const g=ally.g;
+    ally.cd=Math.max(0,ally.cd-dt);ally.say=Math.max(0,ally.say-dt);
+    const A=g.userData.arms,LG=g.userData.legs;
+    // knocked down: she gets back up on her own
+    if(ally.stun>0){
+      ally.stun-=dt;g.rotation.x=-Math.PI/2*Math.min(1,ally.stun/0.6);
+      A[0].rotation.x=0.3;A[1].rotation.x=-0.3;
+      if(ally.stun<=0){ally.stun=0;g.rotation.x=0;allySay('Back up. Keep going.');}
+      return;
+    }
+    g.rotation.x=0;
+    const far=Math.hypot(P.pos.x-g.position.x,P.pos.z-g.position.z);
+    // if she is hopelessly behind (you flew, or she lost the stairs) she catches up
+    if(far>26||Math.abs(P.pos.y-g.position.y)>7){
+      for(const r of [1.3,2.0,2.8]){
+        let placed=false;
+        for(let i=0;i<12&&!placed;i++){
+          const a=i*Math.PI/6,x=P.pos.x+Math.cos(a)*r,z=P.pos.z+Math.sin(a)*r;
+          const gy=groundAt(x,z,P.pos.y+0.6);
+          if(Math.abs(gy-P.pos.y)>2.4||blockedAt(x,z,gy))continue;
+          g.position.set(x,gy,z);placed=true;
+        }
+        if(placed)break;
+      }
+      allySay('Caught up.');
+    }
+    let moved=0;
+    const foe=mission.phase==='active'?allyNearestFoe():null;
+    ally.target=foe;
+    if(foe){
+      const fx=foe.g.position.x,fz=foe.g.position.z;
+      const d=Math.hypot(fx-g.position.x,fz-g.position.z);
+      if(d>1.45){moved=allyStep(dt,fx,fz,3.4);}
+      else{
+        // in range: swing
+        let a=Math.atan2(fx-g.position.x,fz-g.position.z)-g.rotation.y;
+        g.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*14);
+        if(ally.cd<=0){ally.cd=0.62;ally.swing=0.3;foeHit(foe,g.position.x,g.position.z);
+          if(foe.hp<=0)allySay('That one is down.');}
+      }
+    }else{
+      // follow: stand off a couple of metres behind you
+      const bx=P.pos.x-Math.sin(P.face)*2.2,bz=P.pos.z-Math.cos(P.face)*2.2;
+      const d=Math.hypot(bx-g.position.x,bz-g.position.z);
+      if(d>0.7)moved=allyStep(dt,bx,bz,Math.min(9,2.6+P.speed*1.15));
+    }
+    // arms: swinging or walking
+    if(ally.swing>0){
+      ally.swing-=dt;const k=Math.sin(Math.min(1,(0.3-ally.swing)/0.3)*Math.PI);
+      A[1].rotation.x=-1.7*k;A[0].rotation.x=0.4*k;LG[0].rotation.x=0;LG[1].rotation.x=0;
+    }else if(moved>0.0005){
+      ally.walk+=moved*3.2;const a=Math.sin(ally.walk)*0.62;
+      LG[0].rotation.x=a;LG[1].rotation.x=-a;A[0].rotation.x=-a;A[1].rotation.x=a;
+    }else{
+      const k=Math.min(1,dt*8);
+      for(const n of [LG[0],LG[1],A[0],A[1]])n.rotation.x+=(0-n.rotation.x)*k;
+    }
+    // gravity / stand on the floor she is over
+    const gy=groundAt(g.position.x,g.position.z,g.position.y+0.4);
+    if(g.position.y>gy+0.05){ally.vy-=18*dt;g.position.y=Math.max(gy,g.position.y+ally.vy*dt);if(g.position.y<=gy)ally.vy=0;}
+    else{ally.vy=0;g.position.y+=(gy-g.position.y)*Math.min(1,dt*10);}
+    $('ally').textContent=ally.stun>0?'getting up':foe?'fighting':(far>6?'catching up':'with you');
+  }
+
+  function updateFoes(dt){
+    for(const f of foes){
+      const g=f.g;
+      if(f.down>0){
+        f.down=Math.min(1,f.down+dt*3.2);
+        g.rotation.x=-Math.PI/2*f.down;
+        g.userData.arms[0].rotation.x=0.3;g.userData.arms[1].rotation.x=-0.3;
+        continue;
+      }
+      if(f.hurt>0){f.hurt-=dt;g.userData.arms[0].rotation.x=-0.9;g.userData.arms[1].rotation.x=-0.9;
+        if(f.hurt<=0)f.state='chase';continue;}
+      // chase whichever of the two of you is closer
+      const dpx=P.pos.x-g.position.x,dpz=P.pos.z-g.position.z,dpy=P.pos.y-g.position.y;
+      const dp=Math.hypot(dpx,dpz);
+      const ax=ally.g.position.x-g.position.x,az=ally.g.position.z-g.position.z,ay=ally.g.position.y-g.position.y;
+      const da=ally.stun>0?1e9:Math.hypot(ax,az);
+      // if Scout has picked this one, she takes the fight — that is the point of her
+      const onAlly=(ally.target===f||da<dp)&&da<9&&Math.abs(ay)<2.2;
+      const dx=onAlly?ax:dpx,dz=onAlly?az:dpz,dy=onAlly?ay:dpy,d=onAlly?da:dp;
+      const sees=d<9&&Math.abs(dy)<2.2&&mission.phase==='active';
+      if(f.state==='idle'){
+        f.t-=dt;g.userData.legs[0].rotation.x=0;g.userData.legs[1].rotation.x=0;
+        g.userData.arms[0].rotation.x=0.05;g.userData.arms[1].rotation.x=-0.05;
+        if(sees){f.state='chase';toast('A looter has seen you.',1800);}
+      }else if(f.state==='chase'){
+        if(!sees){f.state='idle';continue;}
+        g.rotation.y=Math.atan2(dx,dz);
+        if(d>1.35){
+          const sp=2.6*dt;
+          const nx=g.position.x+dx/d*sp,nz=g.position.z+dz/d*sp;
+          if(!blockedAt(nx,nz,g.position.y)){g.position.x=nx;g.position.z=nz;}
+          f.walk+=dt*9;
+          const a=Math.sin(f.walk)*0.6;
+          g.userData.legs[0].rotation.x=a;g.userData.legs[1].rotation.x=-a;
+          g.userData.arms[0].rotation.x=-a;g.userData.arms[1].rotation.x=a;
+        }else{f.state='wind';f.t=0.55;f.onAlly=onAlly;}
+      }else if(f.state==='wind'){
+        f.t-=dt;g.rotation.y=Math.atan2(dx,dz);
+        const k=1-Math.max(0,f.t)/0.55;
+        g.userData.arms[1].rotation.x=-2.2*k;g.userData.arms[0].rotation.x=0.4*k;
+        if(f.t<=0){
+          if(d<1.9&&Math.abs(dy)<1.6){
+            if(f.onAlly){ if(ally.stun<=0){ally.stun=1.4;allySay('Ow — give me a second.');} }
+            else if(P.duck||P.dodgeT>0.16)toast('Ducked it.',900);
+            else hurtPlayer(7);
+          }
+          f.state='rec';f.t=0.55;
+        }
+      }else if(f.state==='rec'){
+        f.t-=dt;g.userData.arms[1].rotation.x=-0.6;
+        if(f.t<=0)f.state='chase';
+      }
+      if(dp<0.75&&dp>0.001){const push=(0.75-dp);P.pos.x-=dpx/dp*push*0.5;P.pos.z-=dpz/dp*push*0.5;}
+      const gy=groundAt(g.position.x,g.position.z,g.position.y+0.4);
+      g.position.y+=(gy-g.position.y)*Math.min(1,dt*8);
+    }
+  }
 
   // ================= Update =================
   const clock=new THREE.Clock();
@@ -882,7 +1080,7 @@
   function startDodge(dx,dz,back){
     if(P.dodgeT>0||P.climbing||!P.onGround)return;
     const l=Math.hypot(dx,dz)||1;
-    P.dodgeT=0.5;P.dodgeX=dx/l;P.dodgeZ=dz/l;
+    P.dodgeT=0.5;P.dodgeX=dx/l;P.dodgeZ=dz/l;P.inv=Math.max(P.inv,0.34);
     P.duck=false;
     if(back){P.flipT=0.6;P.vy=5.2;P.onGround=false;}       // backflip out of trouble
   }
@@ -893,6 +1091,9 @@
     const IN={f:keys.ArrowUp||keys.KeyW,b:keys.ArrowDown||keys.KeyS,l:keys.ArrowLeft||keys.KeyA,r:keys.ArrowRight||keys.KeyD};
     if(playing){if(IN.f)iz-=1;if(IN.b)iz+=1;if(IN.l)ix-=1;if(IN.r)ix+=1;}
     const sprint=playing&&(keys.ShiftLeft||keys.ShiftRight);
+    P.inv=Math.max(0,P.inv-dt);P.atkCd=Math.max(0,P.atkCd-dt);
+    if(attackQueued){attackQueued=false;strike();}
+    if(P.atkT>0){P.atkT-=dt;if(!P.hitDone&&P.atkT<0.26){P.hitDone=true;applyStrike();}if(P.atkT<0)P.atkT=0;}
     P.duck=playing&&!!(keys.ControlLeft||keys.ControlRight)&&P.onGround&&!P.climbing;
     if(P.dodgeT>0){
       P.dodgeT-=dt;
@@ -1061,6 +1262,20 @@
     if(P.duck&&P.onGround&&!P.climbing){
       lh=rh=-0.95;lk=rk=1.75;lan=ran=-0.8;la=-0.7;ra=-0.7;le=re=1.3;lean=0.45;bob=-0.42;
     }
+    if(P.atkT>0&&!P.climbing){
+      const k=1-P.atkT/0.42, pun=Math.sin(Math.min(1,k*1.6)*Math.PI);
+      if(P.combo===0){        // jab
+        la=-1.45*pun;le=0.3+0.9*(1-pun);ra=-0.5;re=1.2;twist=0.3*pun;lean=0.1*pun;
+      }else if(P.combo===1){  // cross
+        ra=-1.62*pun;re=0.18+1.0*(1-pun);la=-0.30;le=1.15;twist=-0.5*pun;lean=0.14*pun;
+      }else if(P.combo===2){  // roundhouse kick
+        rh=-1.5*pun;rk=Math.max(0,1.0-1.4*pun);ran=-0.4*pun;
+        lean=0.26*pun;la=0.55*pun;ra=-0.6*pun;twist=-0.35*pun;
+      }else{                  // spinning back kick
+        lh=-1.35*pun;lk=Math.max(0,0.9-1.2*pun);lan=-0.35*pun;
+        lean=0.3*pun;twist=-1.5*pun;la=0.7*pun;ra=0.7*pun;
+      }
+    }
     if(dip>0&&P.onGround&&!P.climbing){
       lh=rh=-0.62*dip;lk=rk=1.85*dip;lan=ran=-0.95*dip;
       la=ra=-0.85*dip;le=re=1.0*dip;lean=0.42*dip;bob=-0.30*dip;twist=0;}
@@ -1171,7 +1386,7 @@
     $('timer').textContent=fmt(mission.t);
     $('timer').style.visibility=(mission.phase==='active'||mission.phase==='failed'||mission.phase==='complete')?'visible':'hidden';
     $('obj').style.display=(mission.phase==='active'||mission.phase==='failed')?'block':'none';
-    stEl.textContent=P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling'));
+    stEl.textContent=(P.atkT>0?'Fighting':P.dodgeT>0?'Dodging':P.flipT>0?'Flipping':P.duck?'Ducking':P.climbing?'Climbing':P.flying?'Flying':(P.onGround?(P.speed>0.1?(keys.ShiftLeft||keys.ShiftRight?'Sprinting':'Walking'):'Standing'):(P.vy>0?'Jumping':'Falling')));
     spEl.textContent=P.speed.toFixed(1)+' m/s';htEl.textContent=P.pos.y.toFixed(1);
     flEl.textContent=mission.inside?(ORD[Math.max(0,Math.min(11,Math.floor((P.pos.y+0.3)/FH)))]):'–';
     itEl.textContent=(mission.hasExt?'\u{1F9EF} Extinguisher ':'')+(mission.carrying?'\u{1F9D1} Carrying '+mission.nCar:'')+(mission.nDel?' · Rescued '+mission.nDel+'/5':'');
@@ -1260,11 +1475,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateAlly(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateAlly(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,ally,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
