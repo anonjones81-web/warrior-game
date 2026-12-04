@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 62: the horde</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 63: a thousand of your own</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
     Left click or Q to cut with the energy blade &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Horde: <span id="horde">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Horde: <span id="horde">—</span> &nbsp; Your men: <span id="army">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -1126,10 +1126,11 @@
   // Thousands of them, so each one is a single instance of one merged body.
   // Nothing here allocates per frame and nothing is checked against every other
   // zombie: separation runs through a coarse grid, a handful of neighbours each.
+  // --- merge a whole body into one geometry, so one zombie or soldier is one instance ---
+  let bakeBody=null;
   const HORDE_N=Math.max(0,Math.min(6000,parseInt(new URLSearchParams(location.search).get('horde')||'1500',10)||0));
   const horde={n:HORDE_N};
   {
-    // --- merge a whole zombie into one geometry ---
     function bake(parts){
       let vc=0,ic=0;
       for(const [geo] of parts){vc+=geo.attributes.position.count;ic+=geo.index?geo.index.count:0;}
@@ -1158,6 +1159,7 @@
       g.setIndex(new THREE.BufferAttribute(idx,1));
       return g;
     }
+    bakeBody=bake;
     const C=(h)=>new THREE.Color(h);
     const M4=(x,y,z,sx,sy,sz,rx,rz)=>new THREE.Matrix4()
       .compose(new THREE.Vector3(x,y,z),
@@ -1239,13 +1241,11 @@
     const cells=horde.cells;cells.clear();
     const CELL=horde.CELL;
     // bucket the standing ones
-    // Crowding only shows where you can see it, so only the ones near you are
-    // bucketed, and only they are pushed off each other.
-    const SEPR=34, SEPR2=SEPR*SEPR;
+    // Every standing one is bucketed: the soldiers hunt through this same grid.
+    // Crowding only shows where you can see it, so only the near ones separate.
+    const SEPR=34;
     for(let i=0;i<horde.n;i++){
       if(horde.st[i])continue;
-      const qx=horde.x[i]-px,qz=horde.z[i]-pz;
-      if(qx*qx+qz*qz>SEPR2)continue;
       const k=((horde.x[i]/CELL)|0)*73856093^((horde.z[i]/CELL)|0)*19349663;
       let b=cells.get(k);if(!b){b=[];cells.set(k,b);}b.push(i);
     }
@@ -1326,6 +1326,143 @@
       if(!(P.duck||P.dodgeT>0.16))hurtPlayer(6);
     }
     $('horde').textContent=horde.alive+' standing';
+  }
+
+  // ================= the company =================
+  // A thousand of your own, built the same way as the horde: one merged body,
+  // one InstancedMesh, flat arrays, and the zombies' own grid to hunt through.
+  const ARMY_N=Math.max(0,Math.min(4000,parseInt(new URLSearchParams(location.search).get('men')||'1000',10)||0));
+  const army={n:ARMY_N};
+  {
+    const C=(h)=>new THREE.Color(h);
+    const M4=(x,y,z,sx,sy,sz,rx,rz)=>new THREE.Matrix4()
+      .compose(new THREE.Vector3(x,y,z),
+               new THREE.Quaternion().setFromEuler(new THREE.Euler(rx||0,0,rz||0)),
+               new THREE.Vector3(sx,sy,sz));
+    const box=new THREE.BoxGeometry(1,1,1), sph=new THREE.SphereGeometry(0.5,6,4);
+    const camoA=C(0x4a5236),camoB=C(0x39431f),dark=C(0x23281a),
+          steel=C(0x6a7066),skin=C(0x8a7050),blade=C(0xbfe9ff);
+    const geo=bakeBody([
+      [sph, M4(0,1.16,0, 0.42,0.58,0.30), camoA],                  // torso
+      [sph, M4(0,0.89,0, 0.37,0.30,0.28), camoB],                  // hips
+      [box, M4(0,1.22,-0.21, 0.30,0.40,0.18), dark],               // pack
+      [sph, M4(0,1.63,0, 0.21,0.24,0.21), camoB],                  // hooded head
+      [box, M4(0,1.645,0.095, 0.11,0.035,0.03), skin],             // the eye slit
+      [sph, M4(-0.275,1.32,0.10, 0.11,0.30,0.12), camoA],          // left arm
+      [sph, M4( 0.275,1.30,0.22, 0.11,0.20,0.30), camoA],          // right arm, forward
+      [box, M4( 0.285,1.33,0.45, 0.05,0.05,0.22), steel],          // hilt
+      [box, M4( 0.285,1.37,0.95, 0.035,0.035,0.78), blade],        // the blade
+      [sph, M4(-0.10,0.45,0, 0.13,0.47,0.14), camoB],
+      [sph, M4( 0.10,0.45,0, 0.13,0.47,0.14), camoB],
+    ]);
+    const im=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({vertexColors:true}),Math.max(1,ARMY_N));
+    im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    im.frustumCulled=false;im.count=ARMY_N;scene.add(im);
+    army.mesh=im;
+    army.x=new Float32Array(ARMY_N);army.z=new Float32Array(ARMY_N);army.y=new Float32Array(ARMY_N);
+    army.a=new Float32Array(ARMY_N);army.ph=new Float32Array(ARMY_N);
+    army.sp=new Float32Array(ARMY_N);army.cd=new Float32Array(ARMY_N);
+    army.hp=new Uint8Array(ARMY_N);army.st=new Uint8Array(ARMY_N);army.t=new Float32Array(ARMY_N);
+    army.tx=new Float32Array(ARMY_N);army.tz=new Float32Array(ARMY_N);  // station in the formation
+    // fall in behind you, in rings
+    for(let i=0;i<ARMY_N;i++){
+      const ring=Math.floor(Math.sqrt(i)*0.9)+1, step=i*2.39996;
+      const r=2.0+ring*0.85, ang=step;
+      army.tx[i]=Math.cos(ang)*r;army.tz[i]=Math.sin(ang)*r-r*0.35;
+      army.x[i]=START.x+army.tx[i];army.z[i]=START.z+army.tz[i];
+      army.y[i]=0;army.a[i]=0;army.ph[i]=Math.random()*6.283;
+      army.sp[i]=5.2+Math.random()*1.6;army.hp[i]=3;army.cd[i]=Math.random();
+    }
+    army.alive=ARMY_N;army.tick=0;
+  }
+  function updateArmy(dt){
+    if(!army.n)return;
+    const px=P.pos.x,pz=P.pos.z,py=P.pos.y,CELL=horde.CELL,cells=horde.cells;
+    army.tick=(army.tick+1)&3;
+    let standing=0;
+    for(let i=0;i<army.n;i++){
+      if(army.st[i]){
+        army.t[i]+=dt;
+        const fall=Math.min(1,army.t[i]/0.9);
+        hordeE.set(-Math.PI/2*fall,army.a[i],0,'YXZ');
+        hordeQ.setFromEuler(hordeE);
+        hordeP.set(army.x[i],army.y[i]+0.05*fall,army.z[i]);
+        hordeS.set(1,1,1);hordeM.compose(hordeP,hordeQ,hordeS);
+        army.mesh.setMatrixAt(i,hordeM);
+        continue;
+      }
+      standing++;
+      let x=army.x[i],z=army.z[i];
+      army.cd[i]-=dt;
+      // find something to kill: nearest standing zombie in the cells around him
+      let bj=-1,bd=9.0;
+      const cx=(x/CELL)|0,cz=(z/CELL)|0;
+      for(let ox=-2;ox<=2;ox++)for(let oz=-2;oz<=2;oz++){
+        const b=cells.get((cx+ox)*73856093^(cz+oz)*19349663);
+        if(!b)continue;
+        for(let q=0;q<b.length;q++){
+          const j=b[q];if(horde.st[j])continue;
+          const ddx=horde.x[j]-x,ddz=horde.z[j]-z,dd=Math.hypot(ddx,ddz);
+          if(dd<bd){bd=dd;bj=j;}
+        }
+      }
+      let tgx,tgz,chasing=false;
+      if(bj>=0){
+        chasing=true;tgx=horde.x[bj];tgz=horde.z[bj];
+        if(bd<1.3){
+          if(army.cd[i]<=0){
+            army.cd[i]=0.42;
+            horde.st[bj]=1;horde.t[bj]=0;horde.alive--;
+          }
+          tgx=x;tgz=z;
+        }
+        // a zombie this close gets its teeth in sometimes
+        if(bd<1.7&&Math.random()<dt*1.6){
+          if(--army.hp[i]<=0){army.st[i]=1;army.t[i]=0;army.alive--;standing--;continue;}
+        }
+      }else{
+        // no work: back to your station behind the Warrior
+        const c=Math.cos(P.face),sn=Math.sin(P.face);
+        tgx=px+army.tx[i]*c-army.tz[i]*sn;
+        tgz=pz-army.tx[i]*sn-army.tz[i]*c;
+      }
+      const dx=tgx-x,dz=tgz-z,d=Math.hypot(dx,dz);
+      if(d>(chasing?0.9:0.55)){
+        const sp=Math.min(d,(chasing?army.sp[i]*0.72:army.sp[i])*dt);
+        x+=dx/d*sp;z+=dz/d*sp;
+        army.a[i]=Math.atan2(dx,dz);
+        army.ph[i]+=dt*9;
+      }else army.ph[i]+=dt*1.6;
+      const pdx=x-px,pdz=z-pz,pd=Math.hypot(pdx,pdz);
+      // walls, as with the horde: close up every frame, the rest a quarter at a time
+      if(pd<26||(i&3)===army.tick){
+        const bx=blockedAt(x,army.z[i],army.y[i]),bz=blockedAt(army.x[i],z,army.y[i]);
+        if(bx)x=army.x[i];
+        if(bz)z=army.z[i];
+        if(bx&&bz&&blockedAt(x,z,army.y[i])){
+          const ex=(pd>0.01?-pdx/pd:1)*0.70,ez=(pd>0.01?-pdz/pd:0)*0.70;
+          if(!blockedAt(x+ex,z+ez,army.y[i])){x+=ex;z+=ez;}else{x-=ex;z-=ez;}
+        }
+        const gy=groundAt(x,z,army.y[i]+0.5);
+        army.y[i]+=(gy-army.y[i])*Math.min(1,dt*8);
+      }
+      // left too far behind — up a tower, across the city — they catch up
+      if(pd>95||Math.abs(py-army.y[i])>9){
+        const c=Math.cos(P.face),sn=Math.sin(P.face);
+        const nx=px+army.tx[i]*c-army.tz[i]*sn, nz=pz-army.tx[i]*sn-army.tz[i]*c;
+        const gy=groundAt(nx,nz,py+0.6);
+        if(Math.abs(gy-py)<3.0&&!blockedAt(nx,nz,gy)){x=nx;z=nz;army.y[i]=gy;}
+      }
+      army.x[i]=x;army.z[i]=z;
+      const ph=army.ph[i];
+      hordeE.set(0,army.a[i],Math.sin(ph)*0.045,'YXZ');
+      hordeQ.setFromEuler(hordeE);
+      hordeP.set(x,army.y[i]+Math.abs(Math.sin(ph))*0.045,z);
+      hordeS.set(1,1,1);hordeM.compose(hordeP,hordeQ,hordeS);
+      army.mesh.setMatrixAt(i,hordeM);
+    }
+    army.mesh.instanceMatrix.needsUpdate=true;
+    $('army').textContent=standing+' still up';
   }
 
   function updateFoes(dt){
@@ -1822,11 +1959,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateHorde(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateHorde(dt);updateArmy(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateHorde(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,horde,hordeKillNear,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3).parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateHorde(dt);updateArmy(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,horde,army,hordeKillNear,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3).parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
