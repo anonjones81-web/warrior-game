@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 64: fly to the moon</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 65: disguised, with a spear</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to cut with the energy blade &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; H puts the zombie disguise on and off &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Horde: <span id="horde">—</span> &nbsp; Your men: <span id="army">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Disguise: <span id="disg">on</span><br>Horde: <span id="horde">—</span> &nbsp; Your men: <span id="army">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -515,7 +515,10 @@
     const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(scale,scale);return t;
   }
   const CAMO=['#4a5236','#39431f','#7d7550','#23281a'];
-  const texRobe=camoTex(CAMO,1.6,7),texRobe2=camoTex(CAMO,1.3,19),
+  // the same cloth, rotted and filthy, for when he goes among them
+  const ROT=['#3a3a40','#2a2d33','#4a4238','#1d1f22'];
+  const texRobeZ=camoTex(ROT,1.6,7),texRobe2Z=camoTex(ROT,1.3,19),texMaskZ=camoTex(ROT,3.4,71),texPackZ=camoTex(ROT,2.3,97),
+        texRobe=camoTex(CAMO,1.6,7),texRobe2=camoTex(CAMO,1.3,19),
         texCape=camoTex(CAMO,1.1,53),texMask=camoTex(CAMO,3.4,71),texPack=camoTex(['#3e4630','#2d3519','#6b6446','#1b2015'],2.3,97),
         texLeather=clothTex('#514b33',7,7),texLinen=clothTex('#2f3524',4,10),
         rghCloth=roughTex(205,26,9),rghLeather=roughTex(170,34,7);
@@ -646,43 +649,32 @@
   }
   const AL=makeArm(-1),AR=makeArm(1);
   const armL=AL.g,armR=AR.g,elbL=AL.el,elbR=AR.el;
-  // --- energy blade: a machined hilt that throws a blade of light ---
-  const blade=new THREE.Group();
-  const bladeCore=new THREE.Mesh(new THREE.CylinderGeometry(0.0165,0.0150,1.0,10),
-        new THREE.MeshBasicMaterial({color:0xeaf6ff}));
-  const bladeGlow=new THREE.Mesh(new THREE.CylinderGeometry(0.040,0.034,1.0,12),
-        new THREE.MeshBasicMaterial({color:0x4fc3ff,transparent:true,opacity:0.34,
-                                     blending:THREE.AdditiveBlending,depthWrite:false}));
-  {
-    const hiltM=M(0x3f454a,0.35,0.85),gripM=M(0x1c1f22,0.9,0.1),trimM=M(0x8a6a2e,0.4,0.8);
-    const h=new THREE.Group();blade.add(h);
-    h.add(new THREE.Mesh(new THREE.CylinderGeometry(0.023,0.023,0.225,12),hiltM));
-    // ribbed grip
-    for(let i=0;i<5;i++){
-      const r=new THREE.Mesh(new THREE.TorusGeometry(0.0238,0.0042,6,14),gripM);
-      r.rotation.x=Math.PI/2;r.position.y=-0.070+i*0.028;h.add(r);
-    }
-    // emitter shroud at the top, pommel at the base
-    { const e=new THREE.Mesh(new THREE.CylinderGeometry(0.0285,0.0225,0.055,12),hiltM);
-      e.position.y=0.132;h.add(e);
-      const ring=new THREE.Mesh(new THREE.TorusGeometry(0.0268,0.0050,6,16),trimM);
-      ring.rotation.x=Math.PI/2;ring.position.y=0.152;h.add(ring);
-      const pom=new THREE.Mesh(new THREE.CylinderGeometry(0.0205,0.0255,0.038,12),hiltM);
-      pom.position.y=-0.128;h.add(pom); }
-    // activation stud
-    h.add(mesh(new THREE.BoxGeometry(0.016,0.030,0.012),trimM,0,0.030,0.024));
-    // the blade grows out of the emitter
-    bladeCore.position.y=0.5+0.155;bladeGlow.position.y=0.5+0.155;
-    blade.add(bladeCore);blade.add(bladeGlow);
-    blade.castShadow=false;
-  }
-  // on the left hip when he is not using it, in the right hand when he is
-  const bladeHip=new THREE.Group();bladeHip.position.set(-0.145,0.055,-0.015);
-  bladeHip.rotation.set(0.22,0,0.42);torso.add(bladeHip);
-  const bladeHand=new THREE.Group();bladeHand.position.set(0,-0.055,0.035);
-  bladeHand.rotation.set(2.55,0,0);AR.hand.add(bladeHand);
-  bladeHip.add(blade);
-  let bladeOut=0;                     // 0 hilt only, 1 full blade
+  // --- spear: ash shaft, bound socket, leaf-shaped head, iron butt cap ---
+  const spear=new THREE.Group();
+  { const shaftM=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.9,metalness:0.02}),
+          headM=M(0xb6bcc6,0.28,0.92), bindM=M(0x2f3524,0.95,0);
+    const sh=new THREE.Mesh(new THREE.CylinderGeometry(0.0165,0.0185,1.62,12),shaftM);
+    sh.castShadow=true;spear.add(sh);
+    // head
+    const hd=new THREE.Mesh(new THREE.ConeGeometry(0.040,0.235,4),headM);
+    hd.position.y=0.925;hd.rotation.y=Math.PI/4;hd.scale.z=0.34;hd.castShadow=true;spear.add(hd);
+    const sock=new THREE.Mesh(new THREE.CylinderGeometry(0.0235,0.0205,0.085,10),headM);
+    sock.position.y=0.820;spear.add(sock);
+    for(const y of [0.762,0.726,-0.60]){
+      const b=new THREE.Mesh(new THREE.TorusGeometry(0.0205,0.0048,6,14),bindM);
+      b.position.y=y;b.rotation.x=Math.PI/2;spear.add(b); }
+    // grip wrap in the middle, where his hand goes
+    const grip=new THREE.Mesh(new THREE.CylinderGeometry(0.0205,0.0205,0.26,12),bindM);
+    grip.position.y=-0.02;spear.add(grip);
+    const butt=new THREE.Mesh(new THREE.ConeGeometry(0.0205,0.075,10),headM);
+    butt.position.y=-0.845;butt.rotation.x=Math.PI;spear.add(butt); }
+  // slung diagonally across his back when he is not using it
+  const spearBack=new THREE.Group();spearBack.position.set(-0.05,0.20,-0.272);
+  spearBack.rotation.set(0.16,0,-0.62);torso.add(spearBack);
+  // held in the right hand when he fights
+  const spearHand=new THREE.Group();spearHand.position.set(0,-0.055,0.035);
+  spearHand.rotation.set(2.90,0,0);AR.hand.add(spearHand);
+  spearBack.add(spear);
   // --- legs ---
   function makeLeg(sx){
     const g=new THREE.Group();g.position.set(sx*0.098,HIP,0);body.add(g);
@@ -938,6 +930,7 @@
     keys[e.code]=true;
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
     if(e.code==='KeyQ'&&!e.repeat&&mission.phase==='active')attackQueued=true;
+    if(e.code==='KeyH'&&!e.repeat)setDisguise(!disguised);
     if(e.code==='KeyV'&&!e.repeat)recentreCam(true);
     if(!e.repeat&&mission.phase==='active'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD'].includes(e.code)){
       const k=e.code.replace('Key','').replace('Arrow','');
@@ -1093,8 +1086,8 @@
     if(P.atkCd>0||mission.phase!=='active'||P.climbing)return;
     P.atkCd=P.atkT>0.04?0.30:0.38;P.atkT=P.atkCd;P.combo=(P.combo+1)%2;P.hitDone=false;
   }
-  // the blade cuts in an arc: two bites per swing, at arm's length plus the blade
-  const MOVES=[{reach:2.5,arc:0.10,hits:2},{reach:2.4,arc:-0.35,hits:2}];
+  // a spear outreaches a blade: a straight thrust, then a wide sweep of the shaft
+  const MOVES=[{reach:3.0,arc:0.55,hits:1},{reach:2.7,arc:-0.25,hits:1}];
   function applyStrike(){
     const m=MOVES[P.combo],fx=Math.sin(P.face),fz=Math.cos(P.face);let any=false;
     for(const f of foes){
@@ -1195,6 +1188,31 @@
       new THREE.MeshBasicMaterial({color:0xaebdd8,transparent:true,opacity:0.11,
         side:THREE.BackSide,depthWrite:false,fog:false}));
     halo.position.set(MOON.x,MOON.RIM-MOON.R*0.35,MOON.z);scene.add(halo);
+  }
+
+  // ================= the disguise =================
+  // Rotted cloth over the camo and the colour of the dead on every bit of skin.
+  // While it is on, nothing in the horde will come for him.
+  let disguised=false;
+  const SKIN_LIVE=0x8a7050, SKIN_DEAD=0x6c7a58,
+        SKIN2_LIVE=0x7d6447, SKIN2_DEAD=0x56603f,
+        LIP_LIVE=0x9a6a56,  LIP_DEAD=0x4a4034,
+        IRIS_LIVE=0x4a6b52, IRIS_DEAD=0xc8e86a,
+        SCLERA_LIVE=0xf2efe8,SCLERA_DEAD=0xb9bca2;
+  function setDisguise(on){
+    disguised=on;
+    suit.map   = on?texRobeZ :texRobe;   suit.needsUpdate=true;
+    suit2.map  = on?texRobe2Z:texRobe2;  suit2.needsUpdate=true;
+    maskM.map  = on?texMaskZ :texMask;   maskM.needsUpdate=true;
+    packM.map  = on?texPackZ :texPack;   packM.needsUpdate=true;
+    skin.color.setHex(on?SKIN_DEAD:SKIN_LIVE);
+    skin2.color.setHex(on?SKIN2_DEAD:SKIN2_LIVE);
+    lip.color.setHex(on?LIP_DEAD:LIP_LIVE);
+    iris.color.setHex(on?IRIS_DEAD:IRIS_LIVE);
+    sclera.color.setHex(on?SCLERA_DEAD:SCLERA_LIVE);
+    // he carries himself like one of them: shoulders forward, head down
+    $('disg').textContent=on?'on — they take you for one of them':'off — they will come for you';
+    toast(on?'Disguise on. Walk among them.':'Disguise off.',2000);
   }
 
   // ================= the horde =================
@@ -1356,7 +1374,7 @@
       }
       let x=horde.x[i],z=horde.z[i];
       const dx=px-x,dz=pz-z,d=Math.hypot(dx,dz);
-      const awake=d<70&&Math.abs(py-horde.y[i])<4.0;
+      const awake=!disguised&&d<70&&Math.abs(py-horde.y[i])<4.0;
       if(awake&&d>0.85){
         const sp=horde.sp[i]*dt;
         x+=dx/d*sp;z+=dz/d*sp;
@@ -1397,8 +1415,8 @@
         horde.y[i]+=(gy-horde.y[i])*Math.min(1,dt*8);
       }
       horde.x[i]=x;horde.z[i]=z;
-      // the ones on top of you take a bite
-      if(d<1.15&&Math.abs(py-horde.y[i])<1.6)touching=true;
+      // the ones on top of you take a bite — unless you look like them
+      if(!disguised&&d<1.15&&Math.abs(py-horde.y[i])<1.6)touching=true;
       // draw: a lurching sway, and a limp in the step
       const ph=horde.ph[i];
       hordeE.set(Math.sin(ph)*0.05,horde.a[i],Math.sin(ph*0.5)*0.11,'YXZ');
@@ -1587,7 +1605,7 @@
       const dpx=P.pos.x-g.position.x,dpz=P.pos.z-g.position.z,dpy=P.pos.y-g.position.y;
       const dp=Math.hypot(dpx,dpz);
       const dx=dpx,dz=dpz,dy=dpy,d=dp;
-      const sees=d<9&&Math.abs(dy)<2.2&&mission.phase==='active';
+      const sees=!disguised&&d<9&&Math.abs(dy)<2.2&&mission.phase==='active';
       if(f.state==='idle'){
         f.t-=dt;g.userData.legs[0].rotation.x=0;g.userData.legs[1].rotation.x=0;
         g.rotation.z=Math.sin(time*0.9+f.walk)*0.045;                 // swaying on the spot
@@ -1833,31 +1851,20 @@
     }
     if(P.atkT>0&&!P.climbing){
       const k=1-P.atkT/0.42, pun=Math.sin(Math.min(1,k*1.6)*Math.PI);
-      if(P.combo===0){        // overhead diagonal cut, shoulder to hip
-        ra=-2.25+2.55*pun;re=0.75-0.55*pun;
-        la=-0.45*pun;le=1.05;
-        twist=-0.70*pun;lean=0.26*pun;
-        rh=-0.22*pun;
-      }else{                  // flat cut across the body, right to left
-        ra=-1.30;re=0.95-0.55*pun;
-        la=-0.35;le=1.15;
-        twist=1.05-2.10*pun;lean=0.16*pun;
-        ran=-0.15*pun;
+      if(P.combo===0){        // thrust: right arm drives forward, left guides the shaft
+        ra=-1.42*pun-0.25;re=0.20+0.85*(1-pun);
+        la=-1.30*pun-0.20;le=0.55+0.5*(1-pun);
+        twist=-0.34*pun;lean=0.16*pun;
+        rh=-0.30*pun;lk=0.35*pun;
+      }else{                  // sweep: the shaft swings low and wide
+        ra=-0.90*pun-0.30;re=0.45;la=-0.55*pun-0.15;le=0.80;
+        twist=-0.95*pun;lean=0.22*pun;
+        rh=-0.25*pun;ran=-0.2*pun;
       }
     }
-    // the blade comes off his hip into his hand and ignites while he fights
-    { const fighting=P.atkT>0&&!P.climbing;
-      const want=fighting?bladeHand:bladeHip;
-      if(blade.parent!==want){want.add(blade);blade.position.set(0,0,0);blade.rotation.set(0,0,0);}
-      bladeOut+=((fighting?1:0)-bladeOut)*Math.min(1,dt*(fighting?16:9));
-      const len=Math.max(0.0001,bladeOut)*1.18;
-      bladeCore.scale.y=len;bladeGlow.scale.y=len;
-      bladeCore.position.y=0.155+len*0.5;bladeGlow.position.y=0.155+len*0.5;
-      const lit=bladeOut>0.02;
-      bladeCore.visible=lit;bladeGlow.visible=lit;
-      // the glow pulses and flares on the swing
-      bladeGlow.material.opacity=lit?(0.26+0.10*Math.sin(time*26)+(P.atkT>0?0.16:0)):0;
-      bladeGlow.scale.x=bladeGlow.scale.z=1+(P.atkT>0?0.18:0); }
+    // the spear comes off his back into his hand while he fights, and goes back after
+    { const want=(P.atkT>0&&!P.climbing)?spearHand:spearBack;
+      if(spear.parent!==want){want.add(spear);spear.position.set(0,0,0);spear.rotation.set(0,0,0);} }
     if(dip>0&&P.onGround&&!P.climbing){
       lh=rh=-0.62*dip;lk=rk=1.85*dip;lan=ran=-0.95*dip;
       la=ra=-0.85*dip;le=re=1.0*dip;lean=0.42*dip;bob=-0.30*dip;twist=0;}
@@ -2065,13 +2072,14 @@
   // move in small substeps so stairs and walls behave the same at any frame rate
   function stepSim(dt){const n=Math.min(6,Math.max(1,Math.ceil(dt/0.02))),h=dt/n;let info;for(let i=0;i<n;i++)info=updatePlayer(h);return info;}
   mission.phase='start';
+  setDisguise(true);
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
     const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateHorde(dt);updateArmy(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateHorde(dt);updateArmy(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,horde,army,hordeKillNear,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3).parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateHorde(dt);updateArmy(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,setDisguise,isDisguised:()=>disguised,foes,horde,army,hordeKillNear,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
