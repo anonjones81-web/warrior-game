@@ -34,12 +34,12 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 49: a normal face</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 50: he carries a spear</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; V recentres the view
   </div>
   <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
@@ -625,6 +625,32 @@
   }
   const AL=makeArm(-1),AR=makeArm(1);
   const armL=AL.g,armR=AR.g,elbL=AL.el,elbR=AR.el;
+  // --- spear: ash shaft, bound socket, leaf-shaped head, iron butt cap ---
+  const spear=new THREE.Group();
+  { const shaftM=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.9,metalness:0.02}),
+          headM=M(0xb6bcc6,0.28,0.92), bindM=M(0x2f3524,0.95,0);
+    const sh=new THREE.Mesh(new THREE.CylinderGeometry(0.0165,0.0185,1.62,12),shaftM);
+    sh.castShadow=true;spear.add(sh);
+    // head
+    const hd=new THREE.Mesh(new THREE.ConeGeometry(0.040,0.235,4),headM);
+    hd.position.y=0.925;hd.rotation.y=Math.PI/4;hd.scale.z=0.34;hd.castShadow=true;spear.add(hd);
+    const sock=new THREE.Mesh(new THREE.CylinderGeometry(0.0235,0.0205,0.085,10),headM);
+    sock.position.y=0.820;spear.add(sock);
+    for(const y of [0.762,0.726,-0.60]){
+      const b=new THREE.Mesh(new THREE.TorusGeometry(0.0205,0.0048,6,14),bindM);
+      b.position.y=y;b.rotation.x=Math.PI/2;spear.add(b); }
+    // grip wrap in the middle, where his hand goes
+    const grip=new THREE.Mesh(new THREE.CylinderGeometry(0.0205,0.0205,0.26,12),bindM);
+    grip.position.y=-0.02;spear.add(grip);
+    const butt=new THREE.Mesh(new THREE.ConeGeometry(0.0205,0.075,10),headM);
+    butt.position.y=-0.845;butt.rotation.x=Math.PI;spear.add(butt); }
+  // slung diagonally across his back when he is not using it
+  const spearBack=new THREE.Group();spearBack.position.set(-0.03,0.20,-0.145);
+  spearBack.rotation.set(0.16,0,-0.62);torso.add(spearBack);
+  // held in the right hand when he fights
+  const spearHand=new THREE.Group();spearHand.position.set(0,-0.055,0.035);
+  spearHand.rotation.set(2.90,0,0);AR.hand.add(spearHand);
+  spearBack.add(spear);
   // --- legs ---
   function makeLeg(sx){
     const g=new THREE.Group();g.position.set(sx*0.098,HIP,0);body.add(g);
@@ -951,10 +977,10 @@
   }
   function strike(){
     if(P.atkCd>0||mission.phase!=='active'||P.climbing)return;
-    P.atkCd=P.atkT>0.04?0.30:0.38;P.atkT=P.atkCd;P.combo=(P.combo+1)%4;P.hitDone=false;
+    P.atkCd=P.atkT>0.04?0.30:0.38;P.atkT=P.atkCd;P.combo=(P.combo+1)%2;P.hitDone=false;
   }
-  const MOVES=[{reach:1.9,arc:0.35,hits:1},{reach:2.0,arc:0.35,hits:1},
-               {reach:2.5,arc:0.05,hits:1},{reach:2.4,arc:-0.5,hits:2}];
+  // a spear outreaches a fist: a straight thrust, then a wide sweep of the shaft
+  const MOVES=[{reach:3.0,arc:0.55,hits:1},{reach:2.7,arc:-0.25,hits:1}];
   function applyStrike(){
     const m=MOVES[P.combo],fx=Math.sin(P.face),fz=Math.cos(P.face);let any=false;
     for(const f of foes){
@@ -1228,18 +1254,20 @@
     }
     if(P.atkT>0&&!P.climbing){
       const k=1-P.atkT/0.42, pun=Math.sin(Math.min(1,k*1.6)*Math.PI);
-      if(P.combo===0){        // jab
-        la=-1.45*pun;le=0.3+0.9*(1-pun);ra=-0.5;re=1.2;twist=0.3*pun;lean=0.1*pun;
-      }else if(P.combo===1){  // cross
-        ra=-1.62*pun;re=0.18+1.0*(1-pun);la=-0.30;le=1.15;twist=-0.5*pun;lean=0.14*pun;
-      }else if(P.combo===2){  // roundhouse kick
-        rh=-1.5*pun;rk=Math.max(0,1.0-1.4*pun);ran=-0.4*pun;
-        lean=0.26*pun;la=0.55*pun;ra=-0.6*pun;twist=-0.35*pun;
-      }else{                  // spinning back kick
-        lh=-1.35*pun;lk=Math.max(0,0.9-1.2*pun);lan=-0.35*pun;
-        lean=0.3*pun;twist=-1.5*pun;la=0.7*pun;ra=0.7*pun;
+      if(P.combo===0){        // thrust: right arm drives forward, left guides the shaft
+        ra=-1.42*pun-0.25;re=0.20+0.85*(1-pun);
+        la=-1.30*pun-0.20;le=0.55+0.5*(1-pun);
+        twist=-0.34*pun;lean=0.16*pun;
+        rh=-0.30*pun;lk=0.35*pun;
+      }else{                  // sweep: the shaft swings low and wide
+        ra=-0.90*pun-0.30;re=0.45;la=-0.55*pun-0.15;le=0.80;
+        twist=-0.95*pun;lean=0.22*pun;
+        rh=-0.25*pun;ran=-0.2*pun;
       }
     }
+    // the spear comes off his back into his hand while he fights, and goes back after
+    { const want=(P.atkT>0&&!P.climbing)?spearHand:spearBack;
+      if(spear.parent!==want){want.add(spear);spear.position.set(0,0,0);spear.rotation.set(0,0,0);} }
     if(dip>0&&P.onGround&&!P.climbing){
       lh=rh=-0.62*dip;lk=rk=1.85*dip;lan=ran=-0.95*dip;
       la=ra=-0.85*dip;le=re=1.0*dip;lean=0.42*dip;bob=-0.30*dip;twist=0;}
@@ -1445,7 +1473,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,spearHand,spearBack,spear,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
