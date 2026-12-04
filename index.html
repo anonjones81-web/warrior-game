@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 51: blood</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 52: face covered</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -498,7 +498,7 @@
   }
   const CAMO=['#4a5236','#39431f','#7d7550','#23281a'];
   const texRobe=camoTex(CAMO,1.6,7),texRobe2=camoTex(CAMO,1.3,19),
-        texCape=camoTex(CAMO,1.1,53),
+        texCape=camoTex(CAMO,1.1,53),texMask=camoTex(CAMO,3.4,71),
         texLeather=clothTex('#514b33',7,7),texLinen=clothTex('#2f3524',4,10),
         rghCloth=roughTex(205,26,9),rghLeather=roughTex(170,34,7);
 
@@ -515,7 +515,9 @@
         gold=M(0x6e6a4a,0.6,0.4),
         white=new THREE.MeshBasicMaterial({color:0xcfd8e6}),
         sclera=M(0xf2efe8,0.5,0),iris=M(0x4a6b52,0.4,0),pupil=M(0x120f0c,0.5,0),
-        brow=M(0x3a2a1c,0.95,0),lip=M(0x9a6a56,0.8,0),skin2=M(0x7d6447,0.95,0);
+        brow=M(0x3a2a1c,0.95,0),
+        maskM=new THREE.MeshStandardMaterial({map:texMask,roughness:0.96,metalness:0}),
+        maskM2=M(0x262b1c,0.97,0),lip=M(0x9a6a56,0.8,0),skin2=M(0x7d6447,0.95,0);
   function mesh(g,m,x,y,z,sx,sy,sz){const o=new THREE.Mesh(g,m);o.position.set(x||0,y||0,z||0);if(sx!==undefined)o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;return o;}
   // tapered limb segment hanging downwards from its own origin
   function seg(rt,rb,len,m,flat){const g=new THREE.CylinderGeometry(rt,rb,len,24,1,false);g.translate(0,-len/2,0);const o=mesh(g,m);if(flat)o.scale.z=flat;return o;}
@@ -557,37 +559,38 @@
   { const cl=mesh(new THREE.SphereGeometry(0.172,20,12,0,Math.PI*2,0,Math.PI*0.5),suit2,0,0.508,-0.02,1.08,0.46,0.86);
     cl.castShadow=true;torso.add(cl); }                                      // short shoulder cloak
   // --- neck + head ---
-  { const n=seg(0.055,0.068,0.105,skin);n.position.y=0.655;torso.add(n); }
+  { const n=seg(0.055,0.068,0.105,maskM);n.position.y=0.655;torso.add(n); }
   const head=new THREE.Group();head.position.y=SHO-HIP+0.175;torso.add(head);
-  head.add(ball(0.102,skin,0,0,-0.004,0.92,1.14,0.98));                       // head, mostly unseen
-  head.add(ball(0.088,skin,0,-0.078,0.020,0.74,0.56,0.82));                 // jaw, wrapped
-  // --- an ordinary face ---
+  head.add(ball(0.102,maskM,0,0,-0.004,0.92,1.14,0.98));                      // skull, under the mask
+  head.add(ball(0.090,maskM,0,-0.076,0.012,0.78,0.60,0.84));                 // jaw, wrapped
+  // --- the whole head wrapped in a camo balaclava, with a slit for the eyes ---
   for(const sx of [-1,1]){
-    // eye socket, then the eye itself: white, a green iris and a pupil
-    head.add(ball(0.0225,sclera,sx*0.0345,-0.002,0.0735,1.0,0.80,0.72));
-    head.add(ball(0.0098,iris,sx*0.0355,-0.004,0.0875,1.0,1.0,0.5));
-    head.add(ball(0.0046,pupil,sx*0.0358,-0.004,0.0905,1.0,1.0,0.5));
-    // upper lid, in skin, dropped just over the top of the eye
-    { const ld=ball(0.0245,skin,sx*0.0345,0.0122,0.0715,1.05,0.62,0.78);head.add(ld); }
-    { const lo=ball(0.0235,skin,sx*0.0345,-0.0175,0.0705,1.05,0.50,0.76);head.add(lo); }
-    // eyebrow
-    { const b=mesh(new THREE.BoxGeometry(0.036,0.0075,0.012),brow,sx*0.0365,0.0305,0.0815);
-      b.rotation.z=-sx*0.16;b.rotation.x=-0.22;head.add(b); }
-    // ear
-    { const e=ball(0.0205,skin,sx*0.0975,-0.010,-0.008,0.42,1.0,0.82);head.add(e); }
+    // the eye itself: white, a green iris and a pupil, set deep in the slit
+    head.add(ball(0.0215,sclera,sx*0.0345,-0.002,0.0815,1.0,0.78,0.70));
+    head.add(ball(0.0094,iris,sx*0.0352,-0.004,0.0945,1.0,1.0,0.5));
+    head.add(ball(0.0044,pupil,sx*0.0355,-0.004,0.0975,1.0,1.0,0.5));
+    // a narrow strip of skin round each eye, all that shows through the opening
+    { const ld=ball(0.0238,skin,sx*0.0345,0.0100,0.0800,1.06,0.58,0.76);head.add(ld); }
+    { const lo=ball(0.0230,skin,sx*0.0345,-0.0160,0.0792,1.06,0.46,0.74);head.add(lo); }
   }
-  // brow ridge and cheekbones so the face is not a smooth egg
-  head.add(ball(0.066,skin,0,0.0285,0.048,1.26,0.34,0.56));
-  for(const sx of [-1,1])head.add(ball(0.026,skin,sx*0.052,-0.026,0.058,1.05,0.75,0.62));
-  // nose: bridge, tip and nostrils
-  head.add(mesh(new THREE.BoxGeometry(0.017,0.058,0.026),skin,0,-0.012,0.086));
-  head.add(ball(0.0145,skin,0,-0.0395,0.0925,1.10,0.95,1.10));
-  for(const sx of [-1,1])head.add(ball(0.0082,skin2,sx*0.0150,-0.0435,0.0865,1.0,0.80,0.90));
-  // mouth: a closed pair of lips, slightly proud of the face
-  head.add(mesh(new THREE.BoxGeometry(0.044,0.0125,0.012),lip,0,-0.0655,0.0795));
-  head.add(mesh(new THREE.BoxGeometry(0.040,0.0040,0.012),skin2,0,-0.0715,0.0795));
-  // chin
-  head.add(ball(0.026,skin,0,-0.090,0.050,1.00,0.85,0.78));
+  // the hood of the balaclava: the whole skull in cloth
+  head.add(ball(0.1035,maskM,0,0.001,-0.010,0.94,1.15,0.86));
+  // forehead band, dropped to the top of the eye slit
+  head.add(ball(0.0905,maskM,0,0.0400,0.018,1.22,0.70,0.70));
+  // bridge of the nose between the eyes, in cloth
+  head.add(mesh(new THREE.BoxGeometry(0.0195,0.044,0.030),maskM,0,0.0105,0.0700));
+  // lower face: cloth over the nose, mouth and jaw, the shapes still reading through it
+  head.add(ball(0.0955,maskM,0,-0.0640,0.000,0.86,0.86,0.86));
+  head.add(ball(0.0225,maskM,0,-0.0360,0.0720,1.25,1.25,1.00));      // nose under the cloth
+  head.add(ball(0.0300,maskM,0,-0.0890,0.036,1.02,0.88,0.78));       // chin
+  for(const sx of [-1,1])head.add(ball(0.0290,maskM,sx*0.0540,-0.0310,0.0400,1.05,0.80,0.62)); // cheeks
+  // the seam round the eye opening, a shade darker than the rest
+  for(const sx of [-1,1]){
+    { const u=ball(0.0272,maskM2,sx*0.0345,0.0255,0.0700,1.10,0.38,0.68);head.add(u); }
+    { const d=ball(0.0268,maskM2,sx*0.0345,-0.0320,0.0690,1.10,0.36,0.66);head.add(d); }
+  }
+  // ears, covered
+  for(const sx of [-1,1])head.add(ball(0.0215,maskM,sx*0.0975,-0.010,-0.008,0.44,1.02,0.84));
   // the hood: a cowl that sits well forward, so the face stays in shadow
   { const hd=mesh(new THREE.SphereGeometry(0.128,22,16,0,Math.PI*2,0,Math.PI*0.74),suit,0,0.020,-0.090,1.03,1.10,0.96);head.add(hd); }
   head.add(ball(0.124,suit,0,0.004,-0.092,1.02,1.08,0.95));                 // back of the cowl
