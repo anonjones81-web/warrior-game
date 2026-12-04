@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 45: Scout joins you</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 46: on your own again</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike &nbsp; V recentres the view &nbsp; Scout follows you and fights for you
+    Left click or Q to strike &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Scout: <span id="ally">with you</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -852,7 +852,7 @@
     const c=mission.cp;
     P.pos.copy(c.pos);P.vy=0;P.climbing=false;P.onGround=false;
     mission.t=c.t;P.hp=100;P.inv=0;$('hpfill').style.width='100%';$('hpn').textContent='100';
-    for(const f of foes)resetFoe(f);ally.stun=0;ally.g.rotation.x=0;
+    for(const f of foes)resetFoe(f);
     const vs=c.vs||victims.map(()=>'trapped');
     let sn=0;
     victims.forEach((v,i)=>{
@@ -914,96 +914,6 @@
     if(P.hp<=0){toast('You were beaten back.',2500);fail();}
   }
 
-  // ================= Scout: one partner who follows you and fights =================
-  const ally={g:makePerson(0x2f6f6a,0x27303a,0x3a2a1e),vy:0,walk:0,swing:0,cd:0,stun:0,target:null,say:0};
-  ally.g.position.set(START.x+1.4,0,START.z+1.2);scene.add(ally.g);
-  { const band=mesh(new THREE.TorusGeometry(0.112,0.016,6,14),M(0xcf8b3a,0.6,0.25),0,1.70,0);
-    band.rotation.x=Math.PI/2;ally.g.add(band); }                 // so you can tell her apart
-  function allySay(t){ if(ally.say>0)return; ally.say=4; toast('Scout: '+t,2000); }
-  function allyNearestFoe(){
-    let best=null,bd=10;
-    for(const f of foes){
-      if(f.down)continue;
-      const d=Math.hypot(f.g.position.x-ally.g.position.x,f.g.position.z-ally.g.position.z);
-      if(Math.abs(f.g.position.y-ally.g.position.y)>2.4)continue;
-      if(d<bd){bd=d;best=f;}
-    }
-    return best;
-  }
-  function allyStep(dt,tx,tz,sp){
-    const g=ally.g,dx=tx-g.position.x,dz=tz-g.position.z,d=Math.hypot(dx,dz);
-    if(d<0.05)return 0;
-    g.rotation.y+=(()=>{let a=Math.atan2(dx,dz)-g.rotation.y;return Math.atan2(Math.sin(a),Math.cos(a));})()*Math.min(1,dt*9);
-    const st=Math.min(d,sp*dt),nx=g.position.x+dx/d*st,nz=g.position.z+dz/d*st;
-    if(!blockedAt(nx,g.position.z,g.position.y))g.position.x=nx;
-    if(!blockedAt(g.position.x,nz,g.position.y))g.position.z=nz;
-    return st;
-  }
-  function updateAlly(dt){
-    const g=ally.g;
-    ally.cd=Math.max(0,ally.cd-dt);ally.say=Math.max(0,ally.say-dt);
-    const A=g.userData.arms,LG=g.userData.legs;
-    // knocked down: she gets back up on her own
-    if(ally.stun>0){
-      ally.stun-=dt;g.rotation.x=-Math.PI/2*Math.min(1,ally.stun/0.6);
-      A[0].rotation.x=0.3;A[1].rotation.x=-0.3;
-      if(ally.stun<=0){ally.stun=0;g.rotation.x=0;allySay('Back up. Keep going.');}
-      return;
-    }
-    g.rotation.x=0;
-    const far=Math.hypot(P.pos.x-g.position.x,P.pos.z-g.position.z);
-    // if she is hopelessly behind (you flew, or she lost the stairs) she catches up
-    if(far>26||Math.abs(P.pos.y-g.position.y)>7){
-      for(const r of [1.3,2.0,2.8]){
-        let placed=false;
-        for(let i=0;i<12&&!placed;i++){
-          const a=i*Math.PI/6,x=P.pos.x+Math.cos(a)*r,z=P.pos.z+Math.sin(a)*r;
-          const gy=groundAt(x,z,P.pos.y+0.6);
-          if(Math.abs(gy-P.pos.y)>2.4||blockedAt(x,z,gy))continue;
-          g.position.set(x,gy,z);placed=true;
-        }
-        if(placed)break;
-      }
-      allySay('Caught up.');
-    }
-    let moved=0;
-    const foe=mission.phase==='active'?allyNearestFoe():null;
-    ally.target=foe;
-    if(foe){
-      const fx=foe.g.position.x,fz=foe.g.position.z;
-      const d=Math.hypot(fx-g.position.x,fz-g.position.z);
-      if(d>1.45){moved=allyStep(dt,fx,fz,3.4);}
-      else{
-        // in range: swing
-        let a=Math.atan2(fx-g.position.x,fz-g.position.z)-g.rotation.y;
-        g.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*14);
-        if(ally.cd<=0){ally.cd=0.62;ally.swing=0.3;foeHit(foe,g.position.x,g.position.z);
-          if(foe.hp<=0)allySay('That one is down.');}
-      }
-    }else{
-      // follow: stand off a couple of metres behind you
-      const bx=P.pos.x-Math.sin(P.face)*2.2,bz=P.pos.z-Math.cos(P.face)*2.2;
-      const d=Math.hypot(bx-g.position.x,bz-g.position.z);
-      if(d>0.7)moved=allyStep(dt,bx,bz,Math.min(9,2.6+P.speed*1.15));
-    }
-    // arms: swinging or walking
-    if(ally.swing>0){
-      ally.swing-=dt;const k=Math.sin(Math.min(1,(0.3-ally.swing)/0.3)*Math.PI);
-      A[1].rotation.x=-1.7*k;A[0].rotation.x=0.4*k;LG[0].rotation.x=0;LG[1].rotation.x=0;
-    }else if(moved>0.0005){
-      ally.walk+=moved*3.2;const a=Math.sin(ally.walk)*0.62;
-      LG[0].rotation.x=a;LG[1].rotation.x=-a;A[0].rotation.x=-a;A[1].rotation.x=a;
-    }else{
-      const k=Math.min(1,dt*8);
-      for(const n of [LG[0],LG[1],A[0],A[1]])n.rotation.x+=(0-n.rotation.x)*k;
-    }
-    // gravity / stand on the floor she is over
-    const gy=groundAt(g.position.x,g.position.z,g.position.y+0.4);
-    if(g.position.y>gy+0.05){ally.vy-=18*dt;g.position.y=Math.max(gy,g.position.y+ally.vy*dt);if(g.position.y<=gy)ally.vy=0;}
-    else{ally.vy=0;g.position.y+=(gy-g.position.y)*Math.min(1,dt*10);}
-    $('ally').textContent=ally.stun>0?'getting up':foe?'fighting':(far>6?'catching up':'with you');
-  }
-
   function updateFoes(dt){
     for(const f of foes){
       const g=f.g;
@@ -1015,14 +925,8 @@
       }
       if(f.hurt>0){f.hurt-=dt;g.userData.arms[0].rotation.x=-0.9;g.userData.arms[1].rotation.x=-0.9;
         if(f.hurt<=0)f.state='chase';continue;}
-      // chase whichever of the two of you is closer
-      const dpx=P.pos.x-g.position.x,dpz=P.pos.z-g.position.z,dpy=P.pos.y-g.position.y;
-      const dp=Math.hypot(dpx,dpz);
-      const ax=ally.g.position.x-g.position.x,az=ally.g.position.z-g.position.z,ay=ally.g.position.y-g.position.y;
-      const da=ally.stun>0?1e9:Math.hypot(ax,az);
-      // if Scout has picked this one, she takes the fight — that is the point of her
-      const onAlly=(ally.target===f||da<dp)&&da<9&&Math.abs(ay)<2.2;
-      const dx=onAlly?ax:dpx,dz=onAlly?az:dpz,dy=onAlly?ay:dpy,d=onAlly?da:dp;
+      const dx=P.pos.x-g.position.x,dz=P.pos.z-g.position.z,dy=P.pos.y-g.position.y;
+      const d=Math.hypot(dx,dz);
       const sees=d<9&&Math.abs(dy)<2.2&&mission.phase==='active';
       if(f.state==='idle'){
         f.t-=dt;g.userData.legs[0].rotation.x=0;g.userData.legs[1].rotation.x=0;
@@ -1039,15 +943,14 @@
           const a=Math.sin(f.walk)*0.6;
           g.userData.legs[0].rotation.x=a;g.userData.legs[1].rotation.x=-a;
           g.userData.arms[0].rotation.x=-a;g.userData.arms[1].rotation.x=a;
-        }else{f.state='wind';f.t=0.55;f.onAlly=onAlly;}
+        }else{f.state='wind';f.t=0.55;}
       }else if(f.state==='wind'){
         f.t-=dt;g.rotation.y=Math.atan2(dx,dz);
         const k=1-Math.max(0,f.t)/0.55;
         g.userData.arms[1].rotation.x=-2.2*k;g.userData.arms[0].rotation.x=0.4*k;
         if(f.t<=0){
           if(d<1.9&&Math.abs(dy)<1.6){
-            if(f.onAlly){ if(ally.stun<=0){ally.stun=1.4;allySay('Ow — give me a second.');} }
-            else if(P.duck||P.dodgeT>0.16)toast('Ducked it.',900);
+            if(P.duck||P.dodgeT>0.16)toast('Ducked it.',900);
             else hurtPlayer(7);
           }
           f.state='rec';f.t=0.55;
@@ -1056,7 +959,7 @@
         f.t-=dt;g.userData.arms[1].rotation.x=-0.6;
         if(f.t<=0)f.state='chase';
       }
-      if(dp<0.75&&dp>0.001){const push=(0.75-dp);P.pos.x-=dpx/dp*push*0.5;P.pos.z-=dpz/dp*push*0.5;}
+      if(d<0.75&&d>0.001){const push=(0.75-d);P.pos.x-=dx/d*push*0.5;P.pos.z-=dz/d*push*0.5;}
       const gy=groundAt(g.position.x,g.position.z,g.position.y+0.4);
       g.position.y+=(gy-g.position.y)*Math.min(1,dt*8);
     }
@@ -1475,11 +1378,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateAlly(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateAlly(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,ally,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt};
   frame();
 })();
 </script>
