@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 46: on your own again</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 47: army camouflage</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -436,6 +436,39 @@
     for(const sx of [-2.4,2.4]){const p=lbox(sx-0.08,sx+0.08,0,2.85,9.4,9.6,0);boxMesh(p[0],p[1],p[2],p[3],p[4],p[5],mPillar,true);} }
 
   // woven cloth and grained leather, so the robe is not a flat colour
+  // woodland camouflage: soft overlapping blobs, four tones, drawn big enough to read at a distance
+  function camoTex(tones,scale,seed){
+    const c=cvs(256,256),g=c.getContext('2d');
+    let r=seed||1;const rnd=()=>(r=(r*1103515245+12345)&0x7fffffff)/0x7fffffff;
+    g.fillStyle=tones[0];g.fillRect(0,0,256,256);
+    for(let layer=1;layer<tones.length;layer++){
+      g.fillStyle=tones[layer];
+      const n=18-layer*3;
+      for(let i=0;i<n;i++){
+        const cx=rnd()*256,cy=rnd()*256,rad=18+rnd()*34;
+        // wrap each blob so the pattern tiles with no seam
+        for(const ox of [-256,0,256])for(const oy of [-256,0,256]){
+          g.beginPath();
+          const lobes=5+Math.floor(rnd()*3);
+          for(let k=0;k<=lobes;k++){
+            const a=k/lobes*Math.PI*2, rr=rad*(0.62+rnd()*0.7);
+            const x=cx+ox+Math.cos(a)*rr, y=cy+oy+Math.sin(a)*rr*0.78;
+            k?g.lineTo(x,y):g.moveTo(x,y);
+          }
+          g.closePath();g.fill();
+        }
+      }
+    }
+    // fabric grain on top so it is not flat poster colour
+    const im=g.getImageData(0,0,256,256),d=im.data;
+    for(let i=0;i<d.length;i+=4){
+      const n=(Math.random()-0.5)*11;
+      d[i]+=n;d[i+1]+=n;d[i+2]+=n;
+    }
+    g.putImageData(im,0,0);
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(scale,scale);
+    t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return t;
+  }
   function clothTex(base,weave,scale){
     const c=cvs(256,256),g=c.getContext('2d');
     g.fillStyle=base;g.fillRect(0,0,256,256);
@@ -463,8 +496,10 @@
     g.putImageData(im,0,0);
     const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(scale,scale);return t;
   }
-  const texRobe=clothTex('#121a3c',4,9),texRobe2=clothTex('#1d2a55',4,9),
-        texLeather=clothTex('#3a2c21',7,7),texLinen=clothTex('#2a3358',5,10),
+  const CAMO=['#4a5236','#39431f','#7d7550','#23281a'];
+  const texRobe=camoTex(CAMO,1.6,7),texRobe2=camoTex(CAMO,1.3,19),
+        texCape=camoTex(CAMO,1.1,53),
+        texLeather=clothTex('#514b33',7,7),texLinen=clothTex('#2f3524',4,10),
         rghCloth=roughTex(205,26,9),rghLeather=roughTex(170,34,7);
 
   // ================= Warrior (original character, built in code) =================
@@ -473,11 +508,11 @@
   const M=(c,r,m)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
   const suit=new THREE.MeshStandardMaterial({map:texRobe,roughness:0.92,metalness:0.0}),
         suit2=new THREE.MeshStandardMaterial({map:texRobe2,roughness:0.9,metalness:0.0}),
-        skin=M(0x0a0d1a,0.95,0),
+        skin=M(0x8a7050,0.95,0),
         leather=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.88,metalness:0.04}),
-        steel=M(0x8e97a6,0.32,0.9),
+        steel=M(0x5a5f52,0.55,0.55),
         linen=new THREE.MeshStandardMaterial({map:texLinen,roughness:0.95,metalness:0.0}),
-        gold=M(0x8e97a6,0.35,0.85),
+        gold=M(0x6e6a4a,0.6,0.4),
         white=new THREE.MeshBasicMaterial({color:0xcfd8e6});
   function mesh(g,m,x,y,z,sx,sy,sz){const o=new THREE.Mesh(g,m);o.position.set(x||0,y||0,z||0);if(sx!==undefined)o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;return o;}
   // tapered limb segment hanging downwards from its own origin
@@ -505,7 +540,7 @@
   const panels=[];
   for(let i=0;i<10;i++){
     const a=i/10*Math.PI*2,r=0.138;
-    const len=0.50+((i*37)%7)*0.012;            // uneven hem, as cloth hangs
+    const len=0.17+((i*37)%7)*0.006;            // short utility skirt over combat trousers
     const wid=0.108+((i*23)%5)*0.006;
     const p=new THREE.Group();p.position.set(Math.sin(a)*r,0,Math.cos(a)*r*0.72);p.rotation.y=a;
     const m=mesh(new THREE.BoxGeometry(wid,len,0.024),suit,0,-len/2,0);
@@ -513,7 +548,9 @@
     const m2=mesh(new THREE.BoxGeometry(wid*0.92,0.03,0.026),suit2,0,-len,0.001);p.add(m2);  // hem band
     skirt.add(p);panels.push({p,a});
   }
-  { const st=mesh(new THREE.BoxGeometry(0.040,0.60,0.020),leather,-0.030,0.26,0.104);st.rotation.z=-0.42;torso.add(st); }
+  { const st=mesh(new THREE.BoxGeometry(0.052,0.60,0.022),leather,-0.030,0.26,0.104);st.rotation.z=-0.42;torso.add(st); }
+  // chest webbing: two mag pouches across the front
+  for(const sx of [-1,1])torso.add(mesh(new THREE.BoxGeometry(0.085,0.105,0.048),leather,sx*0.075,0.195,0.145));
   { const st=mesh(new THREE.BoxGeometry(0.036,0.56,0.020),leather,0.020,0.26,-0.096);st.rotation.z=0.38;torso.add(st); }
   { const cl=mesh(new THREE.SphereGeometry(0.172,20,12,0,Math.PI*2,0,Math.PI*0.5),suit2,0,0.508,-0.02,1.08,0.46,0.86);
     cl.castShadow=true;torso.add(cl); }                                      // short shoulder cloak
@@ -585,7 +622,7 @@
   // --- cape ---
   const capeGeo=new THREE.PlaneGeometry(0.30,1.10,4,12);capeGeo.translate(0,-0.55,0);
   const capeBase=capeGeo.attributes.position.array.slice();
-  const cape=new THREE.Mesh(capeGeo,new THREE.MeshStandardMaterial({color:0x16204a,roughness:0.92,side:THREE.DoubleSide}));
+  const cape=new THREE.Mesh(capeGeo,new THREE.MeshStandardMaterial({map:texCape,roughness:0.95,side:THREE.DoubleSide}));
   cape.position.set(0,SHO+0.06,-0.085);cape.castShadow=true;body.add(cape);
   { const cl=mesh(new THREE.TorusGeometry(0.075,0.018,6,16,Math.PI*1.2),steel,0,SHO+0.07,-0.02);cl.rotation.set(Math.PI/2,0,Math.PI*0.9);body.add(cl); }
   // --- back thrusters ---
