@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 52: face covered</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 53: backpack, no cape</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -498,7 +498,7 @@
   }
   const CAMO=['#4a5236','#39431f','#7d7550','#23281a'];
   const texRobe=camoTex(CAMO,1.6,7),texRobe2=camoTex(CAMO,1.3,19),
-        texCape=camoTex(CAMO,1.1,53),texMask=camoTex(CAMO,3.4,71),
+        texCape=camoTex(CAMO,1.1,53),texMask=camoTex(CAMO,3.4,71),texPack=camoTex(['#3e4630','#2d3519','#6b6446','#1b2015'],2.3,97),
         texLeather=clothTex('#514b33',7,7),texLinen=clothTex('#2f3524',4,10),
         rghCloth=roughTex(205,26,9),rghLeather=roughTex(170,34,7);
 
@@ -648,7 +648,7 @@
     const butt=new THREE.Mesh(new THREE.ConeGeometry(0.0205,0.075,10),headM);
     butt.position.y=-0.845;butt.rotation.x=Math.PI;spear.add(butt); }
   // slung diagonally across his back when he is not using it
-  const spearBack=new THREE.Group();spearBack.position.set(-0.03,0.20,-0.145);
+  const spearBack=new THREE.Group();spearBack.position.set(-0.05,0.20,-0.272);
   spearBack.rotation.set(0.16,0,-0.62);torso.add(spearBack);
   // held in the right hand when he fights
   const spearHand=new THREE.Group();spearHand.position.set(0,-0.055,0.035);
@@ -672,11 +672,42 @@
   }
   const LL=makeLeg(-1),LR=makeLeg(1);
   const legL=LL.g,legR=LR.g,knL=LL.kn,knR=LR.kn,ankL=LL.an,ankR=LR.an;
-  // --- cape ---
-  const capeGeo=new THREE.PlaneGeometry(0.30,1.10,4,12);capeGeo.translate(0,-0.55,0);
-  const capeBase=capeGeo.attributes.position.array.slice();
-  const cape=new THREE.Mesh(capeGeo,new THREE.MeshStandardMaterial({map:texCape,roughness:0.95,side:THREE.DoubleSide}));
-  cape.position.set(0,SHO+0.06,-0.085);cape.castShadow=true;body.add(cape);
+  // --- camouflage backpack ---
+  const packM=new THREE.MeshStandardMaterial({map:texPack,roughness:0.94,metalness:0}),
+        strapM=M(0x171c11,0.95,0),buckM=M(0x5a5f52,0.55,0.5);
+  const pack=new THREE.Group();pack.position.set(0,0.245,-0.205);torso.add(pack);
+  { // main body, a touch narrower at the bottom
+    const bag=mesh(new THREE.BoxGeometry(0.265,0.360,0.175),packM,0,0,0);
+    bag.castShadow=true;pack.add(bag);
+    // rounded shoulders on the bag so it is not a plain crate
+    for(const sx of [-1,1])pack.add(ball(0.072,packM,sx*0.094,0.150,0,0.95,0.55,1.02));
+    pack.add(ball(0.085,packM,0,-0.165,0,1.45,0.42,0.86));
+    // lid flap over the top, hanging down the back
+    const lid=mesh(new THREE.BoxGeometry(0.268,0.140,0.165),packM,0,0.118,-0.006);
+    lid.rotation.x=-0.05;lid.castShadow=true;pack.add(lid);
+    // compression straps across the flap, with buckles
+    for(const y of [0.068,-0.045,-0.140]){
+      pack.add(mesh(new THREE.BoxGeometry(0.278,0.022,0.012),strapM,0,y,-0.078));
+      pack.add(mesh(new THREE.BoxGeometry(0.030,0.030,0.016),buckM,0,y,-0.086));
+    }
+    // side pouches
+    for(const sx of [-1,1]){
+      const p=mesh(new THREE.BoxGeometry(0.058,0.150,0.105),packM,sx*0.154,-0.040,0);
+      p.castShadow=true;pack.add(p);
+      pack.add(mesh(new THREE.BoxGeometry(0.064,0.018,0.011),strapM,sx*0.154,0.015,-0.056));
+    }
+    // bedroll lashed across the top
+    { const r=new THREE.Mesh(new THREE.CylinderGeometry(0.044,0.044,0.300,12),packM);
+      r.rotation.z=Math.PI/2;r.position.set(0,0.205,-0.040);r.castShadow=true;pack.add(r);
+      for(const sx of [-1,1])pack.add(mesh(new THREE.BoxGeometry(0.016,0.100,0.100),strapM,sx*0.090,0.205,-0.040)); }
+  }
+  // shoulder straps, over the front of the chest
+  for(const sx of [-1,1]){
+    const st=mesh(new THREE.BoxGeometry(0.050,0.300,0.030),strapM,sx*0.088,0.330,0.070);
+    st.rotation.x=0.20;torso.add(st);
+    torso.add(mesh(new THREE.BoxGeometry(0.054,0.034,0.020),buckM,sx*0.088,0.215,0.108));
+  }
+  torso.add(mesh(new THREE.BoxGeometry(0.150,0.020,0.016),strapM,0,0.300,0.118));   // sternum strap
   { const cl=mesh(new THREE.TorusGeometry(0.075,0.018,6,16,Math.PI*1.2),steel,0,SHO+0.07,-0.02);cl.rotation.set(Math.PI/2,0,Math.PI*0.9);body.add(cl); }
   // --- back thrusters ---
   const flames=[];
@@ -1086,7 +1117,7 @@
   // ================= Update =================
   const clock=new THREE.Clock();
   const stEl=$('st'),spEl=$('sp'),htEl=$('ht'),flEl=$('fl'),itEl=$('items');
-  let walkT=0,capeT=0,time=0,shake=0;
+  let walkT=0,time=0,shake=0;
   function resize(){const w=wrap.clientWidth,h=wrap.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
   addEventListener('resize',resize);resize();
   const ORD=['Ground','1st','2nd','3rd','4th','5th','6th','7th','8th','9th','10th','11th'];
@@ -1329,18 +1360,12 @@
     for(let i=0;i<panels.length;i++){
       const q=panels[i],fw=Math.cos(q.a),side=Math.sin(q.a);
       const sw=Math.min(1,P.speed/7),lift=(dip>0?-0.5*dip:0);
-      const tx=-fw*(0.18+sw*0.55)+lift+Math.sin(capeT*5+i)*0.03*(0.3+sw);
+      const tx=-fw*(0.18+sw*0.55)+lift+Math.sin(time*5+i)*0.03*(0.3+sw);
       const tz=side*(0.05+sw*0.22);
       q.p.rotation.x+=(tx-q.p.rotation.x)*Math.min(1,dt*7);
       q.p.rotation.z+=(tz-q.p.rotation.z)*Math.min(1,dt*7);
     }
     shake*=Math.max(0,1-dt*6);
-    capeT+=dt;
-    const cp=capeGeo.attributes.position,sp=Math.min(1,P.speed/11)+(P.flying?0.8:0)+(P.onGround||P.climbing?0:0.3);
-    for(let i=0;i<cp.count;i++){const y=capeBase[i*3+1],t=-y,xx=capeBase[i*3];
-      cp.array[i*3+2]=-t*(0.05+sp*0.55)+Math.sin(capeT*7+t*5+xx*4)*0.04*t*(0.3+sp);
-      cp.array[i*3]=xx*(1+t*0.35);}
-    cp.needsUpdate=true;capeGeo.computeVertexNormals();
     for(const f of flames){f.visible=P.flying;if(P.flying)f.scale.y=0.8+Math.random()*0.6;}
   }
 
