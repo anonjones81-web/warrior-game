@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 50: he carries a spear</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 51: blood</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -761,6 +761,28 @@
   const shards=[];
   const shardMatGlass=new THREE.MeshBasicMaterial({color:0xbfe3f2,transparent:true,opacity:0.8}),shardMatWood=new THREE.MeshLambertMaterial({color:0x6b4423});
   const shardGeo=new THREE.BoxGeometry(0.16,0.16,0.04);
+  // --- blood: droplets that arc and fall, and pools that soak into the ground ---
+  const bloodMat=new THREE.MeshLambertMaterial({color:0xa8141d}),
+        bloodMat2=new THREE.MeshLambertMaterial({color:0xc62733}),
+        dropGeo=new THREE.BoxGeometry(0.045,0.045,0.045);
+  const poolGeo=new THREE.CircleGeometry(0.5,20);
+  const pools=[];
+  function bloodSpray(x,y,z,dx,dz,n,force){
+    const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+    for(let i=0;i<n;i++){
+      const m=new THREE.Mesh(dropGeo,Math.random()<0.5?bloodMat:bloodMat2);
+      m.position.set(x+(Math.random()-0.5)*0.18,y+(Math.random()-0.5)*0.22,z+(Math.random()-0.5)*0.18);
+      m.scale.setScalar(0.6+Math.random()*0.9);scene.add(m);
+      const spread=(Math.random()-0.5)*0.9, f=force*(0.45+Math.random()*0.7);
+      shards.push({m,t:0,blood:true,v:new V3((dx+ -dz*spread)*f,0.8+Math.random()*1.5,(dz+dx*spread)*f)});
+    }
+  }
+  function bloodPool(x,y,z,r){
+    const m=new THREE.Mesh(poolGeo,new THREE.MeshLambertMaterial({color:0x5c0a10,transparent:true,opacity:0}));
+    m.rotation.x=-Math.PI/2;m.position.set(x,y+0.075,z);m.scale.setScalar(0.01);scene.add(m);
+    pools.push({m,t:0,r:r||1});
+    while(pools.length>40){const old=pools.shift();scene.remove(old.m);old.m.material.dispose();}
+  }
   function burst(c){
     const cx=(c.x0+c.x1)/2,cy=(c.y0+c.y1)/2,cz=(c.z0+c.z1)/2;
     for(let i=0;i<16;i++){
@@ -973,7 +995,13 @@
     f.hp--;f.hurt=0.32;f.state='hurt';
     const d=Math.hypot(f.g.position.x-fromX,f.g.position.z-fromZ)||1;
     f.g.position.x+=(f.g.position.x-fromX)/d*0.32;f.g.position.z+=(f.g.position.z-fromZ)/d*0.32;
-    if(f.hp<=0){f.down=0.001;f.state='down';toast('Looter down.',1400);}
+    bloodSpray(f.g.position.x,f.g.position.y+1.30,f.g.position.z,f.g.position.x-fromX,f.g.position.z-fromZ,6,1.1);
+    if(f.hp<=0){
+      f.down=0.001;f.state='down';toast('Looter down.',1400);
+      bloodSpray(f.g.position.x,f.g.position.y+1.25,f.g.position.z,f.g.position.x-fromX,f.g.position.z-fromZ,18,1.5);
+      const gy=groundAt(f.g.position.x,f.g.position.z,f.g.position.y+0.4);
+      bloodPool(f.g.position.x,gy,f.g.position.z,1.05);
+    }
   }
   function strike(){
     if(P.atkCd>0||mission.phase!=='active'||P.climbing)return;
@@ -1338,8 +1366,22 @@
     for(const p of parts){if(!p.on)continue;p.life+=dt;const u=p.life/p.max;
       if(u>=1){p.on=false;p.s.visible=false;continue;}
       p.s.position.addScaledVector(p.v,dt);const s=p.s0+(p.s1-p.s0)*u;p.s.scale.set(s,s,1);p.m.opacity=p.o*(1-u)*Math.min(1,u*8);}
-    for(let i=shards.length-1;i>=0;i--){const s=shards[i];s.t+=dt;s.v.y-=14*dt;s.m.position.addScaledVector(s.v,dt);s.m.rotation.x+=dt*5;s.m.rotation.z+=dt*4;
+    for(let i=shards.length-1;i>=0;i--){const s=shards[i];s.t+=dt;s.v.y-=14*dt;s.m.position.addScaledVector(s.v,dt);
+      if(s.blood){
+        const gy=groundAt(s.m.position.x,s.m.position.z,s.m.position.y+0.3);
+        if(s.m.position.y<=gy+0.02&&s.v.y<0){                       // it lands and leaves a mark
+          bloodPool(s.m.position.x,gy,s.m.position.z,0.16+Math.random()*0.14);
+          scene.remove(s.m);shards.splice(i,1);continue;
+        }
+        if(s.t>2.2){scene.remove(s.m);shards.splice(i,1);}
+        continue;
+      }
+      s.m.rotation.x+=dt*5;s.m.rotation.z+=dt*4;
       const sc=Math.max(0,1-s.t/1.2);s.m.scale.setScalar(sc);if(s.t>1.2){scene.remove(s.m);shards.splice(i,1);}}
+    for(let i=pools.length-1;i>=0;i--){const q=pools[i];q.t+=dt;
+      const grow=Math.min(1,q.t/0.45);q.m.scale.setScalar(q.r*grow);
+      q.m.material.opacity=q.t<14?0.74*grow:Math.max(0,0.74*(1-(q.t-14)/6));
+      if(q.t>20){scene.remove(q.m);q.m.material.dispose();pools.splice(i,1);}}
     // spray
     if(mission.phase==='active'&&mission.hasExt&&keys.KeyE&&fire.hp>0.001&&!P.climbing){
       const fd=Math.hypot(P.pos.x-fire.pos.x,P.pos.z-fire.pos.z),dy=Math.abs(P.pos.y-fire.pos.y);
@@ -1473,7 +1515,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,spearHand,spearBack,spear,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,spearHand,spearBack,spear,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
