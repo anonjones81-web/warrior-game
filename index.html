@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 67: a hundred of them, and a car</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 68: grey plate, helm and jetpack</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; E by a car to drive it &nbsp; H puts the zombie disguise on and off &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; E by a car to drive it &nbsp; H smears the plate to pass among them &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Disguise: <span id="disg">on</span> &nbsp; Zombies: <span id="horde">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Plate: <span id="disg">clean</span> &nbsp; Zombies: <span id="horde">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -521,31 +521,57 @@
     g.putImageData(im,0,0);
     const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(scale,scale);return t;
   }
+  // brushed grey steel, with scratches and a little grime in the hollows
+  function steelTex(base,dirt,scale){
+    const c=cvs(256,256),g=c.getContext('2d');
+    g.fillStyle=base;g.fillRect(0,0,256,256);
+    for(let i=0;i<2200;i++){                       // brushing, horizontal
+      const y=Math.random()*256,x=Math.random()*256,w=6+Math.random()*52;
+      g.strokeStyle='rgba(255,255,255,'+(0.015+Math.random()*0.05).toFixed(3)+')';
+      g.lineWidth=0.6+Math.random()*0.9;
+      g.beginPath();g.moveTo(x,y);g.lineTo(x+w,y+(Math.random()-0.5)*1.6);g.stroke();
+    }
+    for(let i=0;i<55;i++){                         // scratches
+      const x=Math.random()*256,y=Math.random()*256,a=Math.random()*6.28,l=4+Math.random()*26;
+      g.strokeStyle='rgba(60,66,74,'+(0.04+Math.random()*0.10).toFixed(3)+')';
+      g.lineWidth=0.5+Math.random();
+      g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.cos(a)*l,y+Math.sin(a)*l);g.stroke();
+    }
+    if(dirt)for(let i=0;i<36;i++){                 // grime, only on the dirty version
+      const x=Math.random()*256,y=Math.random()*256,r=6+Math.random()*26;
+      const cg=g.createRadialGradient(x,y,1,x,y,r);
+      cg.addColorStop(0,dirt);cg.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=cg;g.beginPath();g.arc(x,y,r,0,7);g.fill();
+    }
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.repeat.set(scale,scale);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return t;
+  }
   const CAMO=['#4a5236','#39431f','#7d7550','#23281a'];
   // the same cloth, rotted and filthy, for when he goes among them
   const ROT=['#3a3a40','#2a2d33','#4a4238','#1d1f22'];
-  const texRobeZ=camoTex(ROT,1.6,7),texRobe2Z=camoTex(ROT,1.3,19),texMaskZ=camoTex(ROT,3.4,71),texPackZ=camoTex(ROT,2.3,97),
-        texRobe=camoTex(CAMO,1.6,7),texRobe2=camoTex(CAMO,1.3,19),
-        texCape=camoTex(CAMO,1.1,53),texMask=camoTex(CAMO,3.4,71),texPack=camoTex(['#3e4630','#2d3519','#6b6446','#1b2015'],2.3,97),
-        texLeather=clothTex('#514b33',7,7),texLinen=clothTex('#2f3524',4,10),
+  const texRobeZ=steelTex('#8a8f94','rgba(40,30,22,0.55)',2.2),texRobe2Z=steelTex('#787d83','rgba(40,30,22,0.6)',2.6),
+        texMaskZ=steelTex('#949aa1','rgba(38,28,20,0.5)',3.0),texPackZ=steelTex('#83888e','rgba(36,27,19,0.55)',2.4),
+        texRobe=steelTex('#aeb4bb',null,2.2),texRobe2=steelTex('#9aa0a7',null,2.6),
+        texCape=steelTex('#a0a6ad',null,2.0),texMask=steelTex('#b6bcc4',null,3.0),texPack=steelTex('#a4aab1',null,2.4),
+        texLeather=steelTex('#8b9199',null,3.2),texLinen=steelTex('#7d838a',null,4.0),
         rghCloth=roughTex(205,26,9),rghLeather=roughTex(170,34,7);
 
   // ================= Warrior (original character, built in code) =================
   const warrior=new THREE.Group();
   const body=new THREE.Group();warrior.add(body);
   const M=(c,r,m)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
-  const suit=new THREE.MeshStandardMaterial({map:texRobe,roughness:0.92,metalness:0.0}),
-        suit2=new THREE.MeshStandardMaterial({map:texRobe2,roughness:0.9,metalness:0.0}),
+  const suit=new THREE.MeshStandardMaterial({map:texRobe,roughness:0.42,metalness:0.30}),
+        suit2=new THREE.MeshStandardMaterial({map:texRobe2,roughness:0.40,metalness:0.32}),
         skin=M(0x8a7050,0.95,0),
-        leather=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.88,metalness:0.04}),
-        steel=M(0x5a5f52,0.55,0.55),
-        linen=new THREE.MeshStandardMaterial({map:texLinen,roughness:0.95,metalness:0.0}),
-        gold=M(0x6e6a4a,0.6,0.4),
+        leather=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.45,metalness:0.28}),
+        steel=M(0xb9c0c8,0.35,0.35),
+        linen=new THREE.MeshStandardMaterial({map:texLinen,roughness:0.48,metalness:0.26}),
+        gold=M(0xc6ccd4,0.34,0.38),
         white=new THREE.MeshBasicMaterial({color:0xcfd8e6}),
         sclera=M(0xf2efe8,0.5,0),iris=M(0x4a6b52,0.4,0),pupil=M(0x120f0c,0.5,0),
         brow=M(0x3a2a1c,0.95,0),
-        maskM=new THREE.MeshStandardMaterial({map:texMask,roughness:0.96,metalness:0}),
-        maskM2=M(0x262b1c,0.97,0),lip=M(0x9a6a56,0.8,0),skin2=M(0x7d6447,0.95,0);
+        maskM=new THREE.MeshStandardMaterial({map:texMask,roughness:0.38,metalness:0.34}),
+        maskM2=M(0x4a4f56,0.5,0.3),lip=M(0x9a6a56,0.8,0),skin2=M(0x7d6447,0.95,0);
   function mesh(g,m,x,y,z,sx,sy,sz){const o=new THREE.Mesh(g,m);o.position.set(x||0,y||0,z||0);if(sx!==undefined)o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;return o;}
   // tapered limb segment hanging downwards from its own origin
   function seg(rt,rb,len,m,flat){const g=new THREE.CylinderGeometry(rt,rb,len,24,1,false);g.translate(0,-len/2,0);const o=mesh(g,m);if(flat)o.scale.z=flat;return o;}
@@ -591,45 +617,64 @@
   const head=new THREE.Group();head.position.y=SHO-HIP+0.175;torso.add(head);
   head.add(ball(0.102,maskM,0,0,-0.004,0.92,1.14,0.98));                      // skull, under the mask
   head.add(ball(0.090,maskM,0,-0.076,0.012,0.78,0.60,0.84));                 // jaw, wrapped
-  // --- the whole head wrapped in a camo balaclava, with a slit for the eyes ---
-  for(const sx of [-1,1]){
-    // the eye itself: white, a green iris and a pupil, set deep in the slit
-    head.add(ball(0.0215,sclera,sx*0.0345,-0.002,0.0815,1.0,0.78,0.70));
-    head.add(ball(0.0094,iris,sx*0.0352,-0.004,0.0945,1.0,1.0,0.5));
-    head.add(ball(0.0044,pupil,sx*0.0355,-0.004,0.0975,1.0,1.0,0.5));
-    // a narrow strip of skin round each eye, all that shows through the opening
-    { const ld=ball(0.0238,skin,sx*0.0345,0.0100,0.0800,1.06,0.58,0.76);head.add(ld); }
-    { const lo=ball(0.0230,skin,sx*0.0345,-0.0160,0.0792,1.06,0.46,0.74);head.add(lo); }
+  // --- a full steel helm: no face, one slit, one ridge down the middle ---
+  const visorM=new THREE.MeshStandardMaterial({color:0x0c0e11,roughness:0.5,metalness:0.3}),
+        ridgeM=new THREE.MeshStandardMaterial({color:0x5b626b,roughness:0.34,metalness:0.45}),
+        glowM=new THREE.MeshBasicMaterial({color:0x9fd2ff});
+  {
+    // the dome, taller than a head and closed all round
+    head.add(ball(0.118,maskM,0,0.012,-0.004,0.96,1.18,1.02));
+    // the face plate, swept forward to a shallow point
+    head.add(ball(0.106,maskM,0,-0.012,0.030,0.94,1.12,1.10));
+    head.add(mesh(new THREE.BoxGeometry(0.118,0.150,0.070),maskM,0,-0.052,0.058));   // the chin of the helm
+    head.add(ball(0.072,maskM,0,-0.090,0.040,1.08,0.62,1.00));                       // its lower edge
+    // the line down the middle: a raised ridge from crown to chin
+    for(const [y,z,h,w] of [[0.098,0.070,0.055,0.030],[0.050,0.126,0.062,0.028],
+                            [-0.006,0.152,0.062,0.026],[-0.060,0.142,0.060,0.024],
+                            [-0.102,0.108,0.050,0.022]]){
+      const r=mesh(new THREE.BoxGeometry(w,h,0.030),ridgeM,0,y,z);
+      r.rotation.x=(0.098-y)*1.1;head.add(r);
+    }
+    head.add(ball(0.022,ridgeM,0,0.126,0.026,1.0,0.9,1.5));                          // the ridge's crest
+    // the visor slit, and a dull blue light behind it
+    head.add(mesh(new THREE.BoxGeometry(0.168,0.030,0.040),visorM,0,0.006,0.140));
+    for(const sx of [-1,1])head.add(mesh(new THREE.BoxGeometry(0.058,0.011,0.014),glowM,sx*0.046,0.006,0.161));
+    // the brow above it, and the breath holes below
+    head.add(mesh(new THREE.BoxGeometry(0.182,0.030,0.046),maskM,0,0.036,0.136));
+    for(let k=-2;k<=2;k++)head.add(mesh(new THREE.BoxGeometry(0.013,0.013,0.016),visorM,k*0.024,-0.054,0.143));
+    // cheek plates and the back of the skull
+    for(const sx of [-1,1]){
+      head.add(ball(0.048,maskM,sx*0.098,-0.016,0.018,0.60,1.25,1.15));
+      head.add(mesh(new THREE.BoxGeometry(0.022,0.070,0.062),maskM2,sx*0.108,-0.040,0.030)); // hinge
+    }
+    head.add(ball(0.112,maskM,0,0.004,-0.062,0.98,1.10,0.92));
+    // the neck guard flaring out at the back
+    { const nk=mesh(new THREE.SphereGeometry(0.120,18,10,0,Math.PI*2,Math.PI*0.45,Math.PI*0.35),maskM,0,-0.062,-0.030);
+      nk.scale.set(1.06,1.5,1.0);head.add(nk); }
   }
-  // the hood of the balaclava: the whole skull in cloth
-  head.add(ball(0.1035,maskM,0,0.001,-0.010,0.94,1.15,0.86));
-  // forehead band, dropped to the top of the eye slit
-  head.add(ball(0.0905,maskM,0,0.0400,0.018,1.22,0.70,0.70));
-  // bridge of the nose between the eyes, in cloth
-  head.add(mesh(new THREE.BoxGeometry(0.0195,0.044,0.030),maskM,0,0.0105,0.0700));
-  // lower face: cloth over the nose, mouth and jaw, the shapes still reading through it
-  head.add(ball(0.0955,maskM,0,-0.0640,0.000,0.86,0.86,0.86));
-  head.add(ball(0.0225,maskM,0,-0.0360,0.0720,1.25,1.25,1.00));      // nose under the cloth
-  head.add(ball(0.0300,maskM,0,-0.0890,0.036,1.02,0.88,0.78));       // chin
-  for(const sx of [-1,1])head.add(ball(0.0290,maskM,sx*0.0540,-0.0310,0.0400,1.05,0.80,0.62)); // cheeks
-  // the seam round the eye opening, a shade darker than the rest
+  // the gorget, a steel collar on the shoulders
+  { const gr=mesh(new THREE.TorusGeometry(0.098,0.030,8,20),suit2,0,0.640,0);
+    gr.rotation.x=Math.PI/2;gr.scale.z=0.85;torso.add(gr); }
+  // --- plate: pauldrons, breastplate ridge, bracers, tassets ---
   for(const sx of [-1,1]){
-    { const u=ball(0.0272,maskM2,sx*0.0345,0.0255,0.0700,1.10,0.38,0.68);head.add(u); }
-    { const d=ball(0.0268,maskM2,sx*0.0345,-0.0320,0.0690,1.10,0.36,0.66);head.add(d); }
+    // pauldron, three overlapping lames
+    for(let k=0;k<3;k++){
+      const p=mesh(new THREE.SphereGeometry(0.094-k*0.012,16,10,0,Math.PI*2,0,Math.PI*0.55),suit2,
+        sx*(0.196+k*0.004),SHO-HIP+0.012-k*0.040,-0.004);
+      p.scale.set(1.18,0.70,1.12);p.rotation.z=sx*0.18;p.castShadow=true;torso.add(p);
+    }
+    // bracer plate on the forearm
+    torso.add(mesh(new THREE.BoxGeometry(0.020,0.120,0.086),suit2,sx*0.170,SHO-HIP-0.330,0.010));
   }
-  // ears, covered
-  for(const sx of [-1,1])head.add(ball(0.0215,maskM,sx*0.0975,-0.010,-0.008,0.44,1.02,0.84));
-  // the hood: a cowl that sits well forward, so the face stays in shadow
-  { const hd=mesh(new THREE.SphereGeometry(0.128,22,16,0,Math.PI*2,0,Math.PI*0.74),suit,0,0.020,-0.090,1.03,1.10,0.96);head.add(hd); }
-  head.add(ball(0.124,suit,0,0.004,-0.092,1.02,1.08,0.95));                 // back of the cowl
-  for(const sx of [-1,1])head.add(ball(0.042,suit,sx*0.102,0.006,-0.052,0.76,1.15,1.10));  // sides of the cap, behind the ears
-  { // a soft field cap rather than a cowl over the eyes: brim clear of the brow
-    const br=mesh(new THREE.TorusGeometry(0.106,0.017,6,18,Math.PI*1.05),suit,0,0.054,-0.022);
-    br.rotation.set(0.30,0,-Math.PI*0.025);head.add(br); }
-  { const pk=mesh(new THREE.BoxGeometry(0.150,0.015,0.072),suit,0,0.047,0.072);
-    pk.rotation.x=0.16;head.add(pk); }                                                   // short peak, above the eyes
-  { const sc=mesh(new THREE.ConeGeometry(0.115,0.34,4),suit,0,-0.030,-0.095);
-    sc.rotation.set(-0.55,Math.PI/4,0);sc.scale.set(1,1,0.55);head.add(sc); }  // the hood's tail down the back
+  // breastplate: a central ridge and two edges, like the helm
+  torso.add(mesh(new THREE.BoxGeometry(0.030,0.330,0.040),gold,0,0.300,0.150));
+  for(const sx of [-1,1])torso.add(mesh(new THREE.BoxGeometry(0.016,0.300,0.030),suit2,sx*0.112,0.290,0.140));
+  torso.add(mesh(new THREE.BoxGeometry(0.260,0.026,0.034),suit2,0,0.455,0.138));        // the collarbone lame
+  // tassets hanging over the hips
+  for(const sx of [-1,1]){
+    const t=mesh(new THREE.BoxGeometry(0.110,0.150,0.070),suit2,sx*0.098,0.045,0.052);
+    t.rotation.z=sx*0.14;t.castShadow=true;torso.add(t);
+  }
 
   // --- arms ---
   function makeArm(sx){
@@ -692,57 +737,70 @@
     kn.add(seg(0.076,0.046,0.420,suit2));                                   // calf
     const an=new THREE.Group();an.position.y=-0.420;kn.add(an);
     an.add(ball(0.048,suit,0,0,0,1,0.9,1));
-    an.add(mesh(new THREE.BoxGeometry(0.096,0.062,0.200),leather,0,-0.030,0.038));  // boot
-    an.add(ball(0.048,leather,0,-0.030,0.128,1,0.60,0.85));                 // toe
-    an.add(mesh(new THREE.BoxGeometry(0.086,0.034,0.060),leather,0,-0.048,-0.042)); // heel
-    for(const yy of [0.04,0.13]){const w=mesh(new THREE.TorusGeometry(0.058,0.010,6,14),linen,0,yy,0);w.rotation.x=Math.PI/2;an.add(w);} // wraps
+    // sabaton: a steel shoe in overlapping plates, with a pointed toe
+    an.add(mesh(new THREE.BoxGeometry(0.100,0.064,0.190),leather,0,-0.030,0.034));
+    for(let k=0;k<3;k++)an.add(mesh(new THREE.BoxGeometry(0.098-k*0.008,0.030,0.046),suit2,0,-0.026+k*0.004,0.082+k*0.038));
+    an.add(ball(0.044,suit2,0,-0.030,0.168,0.90,0.55,1.25));                // pointed toe
+    an.add(mesh(new THREE.BoxGeometry(0.090,0.038,0.062),suit2,0,-0.046,-0.046)); // heel
+    // greave up the shin, and a knee cop
+    kn.add(mesh(new THREE.BoxGeometry(0.108,0.300,0.028),suit2,0,-0.200,0.052));
+    kn.add(ball(0.062,suit,0,0.004,0.040,1.10,0.95,0.80));
+    for(const yy of [0.04,0.13]){const w=mesh(new THREE.TorusGeometry(0.058,0.012,6,14),suit2,0,yy,0);w.rotation.x=Math.PI/2;an.add(w);}
     return {g,kn,an};
   }
   const LL=makeLeg(-1),LR=makeLeg(1);
   const legL=LL.g,legR=LR.g,knL=LL.kn,knR=LR.kn,ankL=LL.an,ankR=LR.an;
-  // --- camouflage backpack ---
-  const packM=new THREE.MeshStandardMaterial({map:texPack,roughness:0.94,metalness:0}),
-        strapM=M(0x171c11,0.95,0),buckM=M(0x5a5f52,0.55,0.5);
-  const pack=new THREE.Group();pack.position.set(0,0.245,-0.205);torso.add(pack);
-  { // main body, a touch narrower at the bottom
-    const bag=mesh(new THREE.BoxGeometry(0.265,0.360,0.175),packM,0,0,0);
-    bag.castShadow=true;pack.add(bag);
-    // rounded shoulders on the bag so it is not a plain crate
-    for(const sx of [-1,1])pack.add(ball(0.072,packM,sx*0.094,0.150,0,0.95,0.55,1.02));
-    pack.add(ball(0.085,packM,0,-0.165,0,1.45,0.42,0.86));
-    // lid flap over the top, hanging down the back
-    const lid=mesh(new THREE.BoxGeometry(0.268,0.140,0.165),packM,0,0.118,-0.006);
-    lid.rotation.x=-0.05;lid.castShadow=true;pack.add(lid);
-    // compression straps across the flap, with buckles
-    for(const y of [0.068,-0.045,-0.140]){
-      pack.add(mesh(new THREE.BoxGeometry(0.278,0.022,0.012),strapM,0,y,-0.078));
-      pack.add(mesh(new THREE.BoxGeometry(0.030,0.030,0.016),buckM,0,y,-0.086));
-    }
-    // side pouches
+  // --- jetpack ---
+  const packM=new THREE.MeshStandardMaterial({map:texPack,roughness:0.40,metalness:0.32}),
+        strapM=M(0x2a2e33,0.6,0.5),buckM=M(0xbcc3cb,0.34,0.38),
+        hotM=M(0x3a3024,0.55,0.8);
+  const pack=new THREE.Group();pack.position.set(0,0.245,-0.215);torso.add(pack);
+  {
+    // the spine unit the tanks bolt onto
+    const spine=mesh(new THREE.BoxGeometry(0.175,0.330,0.110),packM,0,0,0);
+    spine.castShadow=true;pack.add(spine);
+    pack.add(mesh(new THREE.BoxGeometry(0.195,0.040,0.125),buckM,0,0.140,0));
+    pack.add(mesh(new THREE.BoxGeometry(0.195,0.030,0.125),buckM,0,-0.150,0));
+    // a fuel tank each side, capped top and bottom
     for(const sx of [-1,1]){
-      const p=mesh(new THREE.BoxGeometry(0.058,0.150,0.105),packM,sx*0.154,-0.040,0);
-      p.castShadow=true;pack.add(p);
-      pack.add(mesh(new THREE.BoxGeometry(0.064,0.018,0.011),strapM,sx*0.154,0.015,-0.056));
+      const t=new THREE.Mesh(new THREE.CylinderGeometry(0.082,0.082,0.330,16),packM);
+      t.position.set(sx*0.150,0.010,-0.015);t.castShadow=true;pack.add(t);
+      pack.add(ball(0.082,buckM,sx*0.150,0.175,-0.015,1,0.55,1));
+      pack.add(ball(0.082,buckM,sx*0.150,-0.155,-0.015,1,0.50,1));
+      // the band round its middle
+      const bd=mesh(new THREE.TorusGeometry(0.084,0.011,6,16),buckM,sx*0.150,0.010,-0.015);
+      bd.rotation.x=Math.PI/2;pack.add(bd);
+      // feed pipe curving down to the nozzle
+      const pp=mesh(new THREE.CylinderGeometry(0.018,0.018,0.170,8),buckM,sx*0.150,-0.235,0.010);
+      pp.rotation.x=0.25;pack.add(pp);
     }
-    // bedroll lashed across the top
-    { const r=new THREE.Mesh(new THREE.CylinderGeometry(0.044,0.044,0.300,12),packM);
-      r.rotation.z=Math.PI/2;r.position.set(0,0.205,-0.040);r.castShadow=true;pack.add(r);
-      for(const sx of [-1,1])pack.add(mesh(new THREE.BoxGeometry(0.016,0.100,0.100),strapM,sx*0.090,0.205,-0.040)); }
+    // the exhaust cowls, angled down and back
+    for(const sx of [-1,1]){
+      const n=new THREE.Mesh(new THREE.CylinderGeometry(0.042,0.070,0.130,14),hotM);
+      n.position.set(sx*0.150,-0.330,0.020);n.rotation.x=-0.22;n.castShadow=true;pack.add(n);
+      pack.add(mesh(new THREE.TorusGeometry(0.068,0.010,6,16),buckM,sx*0.150,-0.392,0.034));
+    }
+    // vents up the spine
+    for(let k=0;k<4;k++)pack.add(mesh(new THREE.BoxGeometry(0.120,0.014,0.016),strapM,0,0.095-k*0.055,-0.062));
   }
-  // shoulder straps, over the front of the chest
+  // the harness over his chest
   for(const sx of [-1,1]){
-    const st=mesh(new THREE.BoxGeometry(0.050,0.300,0.030),strapM,sx*0.088,0.330,0.070);
+    const st=mesh(new THREE.BoxGeometry(0.052,0.300,0.028),strapM,sx*0.088,0.330,0.070);
     st.rotation.x=0.20;torso.add(st);
-    torso.add(mesh(new THREE.BoxGeometry(0.054,0.034,0.020),buckM,sx*0.088,0.215,0.108));
+    torso.add(mesh(new THREE.BoxGeometry(0.058,0.036,0.022),buckM,sx*0.088,0.215,0.108));
   }
-  torso.add(mesh(new THREE.BoxGeometry(0.150,0.020,0.016),strapM,0,0.300,0.118));   // sternum strap
+  torso.add(mesh(new THREE.BoxGeometry(0.150,0.022,0.018),buckM,0,0.300,0.118));
   { const cl=mesh(new THREE.TorusGeometry(0.075,0.018,6,16,Math.PI*1.2),steel,0,SHO+0.07,-0.02);cl.rotation.set(Math.PI/2,0,Math.PI*0.9);body.add(cl); }
   // --- back thrusters ---
   const flames=[];
   for(const sx of [-1,1]){
-    body.add(mesh(new THREE.CylinderGeometry(0.036,0.044,0.26,12),leather,sx*0.086,SHO-0.23,-0.128));
-    const f=mesh(new THREE.ConeGeometry(0.050,0.44,10),new THREE.MeshBasicMaterial({color:0xff9a2e}),sx*0.082,SHO-0.56,-0.135);
-    f.rotation.x=Math.PI;f.visible=false;f.castShadow=false;body.add(f);flames.push(f);
+    // the jet out of each cowl: a hot blue core inside an orange plume
+    const f=mesh(new THREE.ConeGeometry(0.062,0.52,12),new THREE.MeshBasicMaterial({color:0xff9a2e,transparent:true,opacity:0.9}),
+      sx*0.150,-0.660,0.062);
+    f.rotation.x=Math.PI-0.22;f.visible=false;f.castShadow=false;pack.add(f);flames.push(f);
+    const b=mesh(new THREE.ConeGeometry(0.030,0.30,10),new THREE.MeshBasicMaterial({color:0x9fd2ff}),
+      sx*0.150,-0.520,0.046);
+    b.rotation.x=Math.PI-0.22;b.visible=false;b.castShadow=false;pack.add(b);flames.push(b);
   }
   scene.add(warrior);
   const carryAnchor=new THREE.Group();warrior.add(carryAnchor);
@@ -1081,8 +1139,8 @@
     lip.color.setHex(on?LIP_DEAD:LIP_LIVE);
     iris.color.setHex(on?IRIS_DEAD:IRIS_LIVE);
     sclera.color.setHex(on?SCLERA_DEAD:SCLERA_LIVE);
-    $('disg').textContent=on?'on — they take you for one of them':'off — they will come for you';
-    toast(on?'Disguise on. Walk among them.':'Disguise off.',2000);
+    $('disg').textContent=on?'grimed — they take you for one of them':'clean — they will come for you';
+    toast(on?'Plate smeared. Walk among them.':'Plate wiped clean.',2000);
   }
 
   // ================= the horde =================
@@ -1812,7 +1870,7 @@
   // move in small substeps so stairs and walls behave the same at any frame rate
   function stepSim(dt){const n=Math.min(6,Math.max(1,Math.ceil(dt/0.02))),h=dt/n;let info;for(let i=0;i<n;i++)info=updatePlayer(h);return info;}
   mission.phase='start';
-  setDisguise(true);
+  setDisguise(false);   // he starts in clean grey plate
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
     const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateHorde(dt);updateMission(dt);
