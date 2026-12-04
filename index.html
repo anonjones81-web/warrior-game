@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 59: a horse to ride</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 61: night, and the dead</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to cut with the energy blade &nbsp; V recentres the view &nbsp; G to get on and off the horse
+    Left click or Q to cut with the energy blade &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Horse: <span id="horse">waiting</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -87,12 +87,12 @@
   renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
   wrap.insertBefore(renderer.domElement,wrap.firstChild);
   const scene=new THREE.Scene();
-  scene.background=new THREE.Color(0xcfdde9);
-  scene.fog=new THREE.Fog(0xcfdde9,90,360);
+  scene.background=new THREE.Color(0x070a14);
+  scene.fog=new THREE.Fog(0x070a14,40,210);
   const camera=new THREE.PerspectiveCamera(65,1,0.1,900);
-  scene.add(new THREE.HemisphereLight(0xcfe0ff,0x556070,0.75));
-  const sun=new THREE.DirectionalLight(0xfff4e0,1.0);
-  sun.position.set(60,100,40);sun.castShadow=true;
+  scene.add(new THREE.HemisphereLight(0x33415f,0x0d1018,0.56));
+  const sun=new THREE.DirectionalLight(0x9fb6e6,0.42);   // moonlight
+  sun.position.set(-50,110,-30);sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
   const sc=sun.shadow.camera;sc.left=-34;sc.right=34;sc.top=34;sc.bottom=-34;sc.near=1;sc.far=320;
   sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.022;
@@ -127,11 +127,33 @@
   // ---------- sky ----------
   const skyTex=(()=>{const c=cvs(1024,512),g=c.getContext('2d');
     const gr=g.createLinearGradient(0,0,0,512);
-    gr.addColorStop(0,'#2a64b8');gr.addColorStop(0.28,'#5d99d6');gr.addColorStop(0.46,'#b9d6ee');gr.addColorStop(0.5,'#e2ecf4');gr.addColorStop(0.56,'#aeb9c2');gr.addColorStop(1,'#7f8a92');
+    gr.addColorStop(0,'#04060f');gr.addColorStop(0.30,'#0a1026');gr.addColorStop(0.46,'#142041');
+    gr.addColorStop(0.52,'#1d2b4e');gr.addColorStop(0.58,'#16203a');gr.addColorStop(1,'#080c16');
     g.fillStyle=gr;g.fillRect(0,0,1024,512);
-    for(let i=0;i<46;i++){const x=rr()*1024,y=70+rr()*130,r=30+rr()*70;
-      const cg=g.createRadialGradient(x,y,2,x,y,r);cg.addColorStop(0,'rgba(255,255,255,0.55)');cg.addColorStop(1,'rgba(255,255,255,0)');
-      g.save();g.translate(x,y);g.scale(2.2,0.55);g.translate(-x,-y);g.fillStyle=cg;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.restore();}
+    // stars, thicker high up where the sky is darkest
+    for(let i=0;i<900;i++){
+      const x=rr()*1024,y=rr()*300,r=rr()*rr()*1.5+0.25;
+      const a=0.25+rr()*0.70*(1-y/360);
+      g.fillStyle='rgba('+(214+Math.floor(rr()*41))+','+(224+Math.floor(rr()*31))+',255,'+a.toFixed(2)+')';
+      g.beginPath();g.arc(x,y,r,0,7);g.fill();
+    }
+    // a band of milky light across the top
+    for(let i=0;i<120;i++){
+      const x=rr()*1024,y=20+rr()*110,r=18+rr()*46;
+      const cg=g.createRadialGradient(x,y,1,x,y,r);
+      cg.addColorStop(0,'rgba(150,170,220,0.055)');cg.addColorStop(1,'rgba(150,170,220,0)');
+      g.save();g.translate(x,y);g.scale(2.6,0.5);g.translate(-x,-y);
+      g.fillStyle=cg;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.restore();
+    }
+    // the moon, with a soft halo
+    { const mx=760,my=96;
+      const hg=g.createRadialGradient(mx,my,4,mx,my,96);
+      hg.addColorStop(0,'rgba(206,218,245,0.42)');hg.addColorStop(1,'rgba(206,218,245,0)');
+      g.fillStyle=hg;g.beginPath();g.arc(mx,my,96,0,7);g.fill();
+      g.fillStyle='#e8eefc';g.beginPath();g.arc(mx,my,26,0,7);g.fill();
+      g.fillStyle='rgba(176,188,214,0.55)';
+      for(const [ox,oy,orr] of [[-9,-6,6.5],[7,4,5],[-3,9,4],[12,-9,3.2],[1,-11,3]]){
+        g.beginPath();g.arc(mx+ox,my+oy,orr,0,7);g.fill(); } }
     const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;})();
   const skyDome=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false,depthWrite:false}));
   skyDome.renderOrder=-1;scene.add(skyDome);
@@ -294,6 +316,9 @@
     m.castShadow=true;m.receiveShadow=true;scene.add(m);addCollider(x0,x1,y0,y1,z0,z1);return m;}
   const WT=0.45,DW=1.5,DH=2.6,SW=3.4,SD=6.6;
   // floors, roof slab and stairs inside a hollow building
+  // lit windows and lamp glow, so the city is not a black mass
+  const NIGHTLIT=new THREE.MeshBasicMaterial({color:0xffd9a0,fog:true});
+  const NIGHTLIT2=new THREE.MeshBasicMaterial({color:0x9fd2ff,fog:true});
   function interior(cx,cz,w,d,h){
     const iw=w/2-WT,id=d/2-WT;
     const nf=Math.max(1,Math.floor((h-0.7)/FH));
@@ -919,9 +944,6 @@
     keys[e.code]=true;
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
     if(e.code==='KeyQ'&&!e.repeat&&mission.phase==='active')attackQueued=true;
-    if(e.code==='KeyG'&&!e.repeat&&mission.phase==='active'){
-      if(horse.ridden)dismountHorse(); else if(nearHorse())mountHorse();
-    }
     if(e.code==='KeyV'&&!e.repeat)recentreCam(true);
     if(!e.repeat&&mission.phase==='active'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD'].includes(e.code)){
       const k=e.code.replace('Key','').replace('Arrow','');
@@ -1009,7 +1031,7 @@
     const c=mission.cp;
     P.pos.copy(c.pos);P.vy=0;P.climbing=false;P.onGround=false;
     mission.t=c.t;P.hp=100;P.inv=0;$('hpfill').style.width='100%';$('hpn').textContent='100';
-    for(const f of foes)resetFoe(f);horse.ridden=false;
+    for(const f of foes)resetFoe(f);
     const vs=c.vs||victims.map(()=>'trapped');
     let sn=0;
     victims.forEach((v,i)=>{
@@ -1027,10 +1049,32 @@
 
   // ================= Looters =================
   const foes=[];
+  // the dead: grey-green skin, torn clothes, a hunched stance and arms held out
+  function makeZombie(){
+    const rot=[0x6f7a5e,0x5d6a52,0x76806a][Math.floor(Math.random()*3)];
+    const cloth=[0x3a3a40,0x4a4238,0x33383f][Math.floor(Math.random()*3)];
+    const g=makePerson(cloth,0x2a2d33,0x15120e);
+    const skinZ=M(rot,0.95,0),bloodZ=M(0x5e1016,0.85,0),boneZ=M(0xd8d2c0,0.7,0);
+    // repaint the skin the colour of something three weeks gone
+    g.traverse(o=>{ if(o.isMesh&&o.material&&o.material.color&&o.material.color.getHex()===0xd0a283)o.material=skinZ; });
+    // sunken eyes, a slack jaw and a few dark stains
+    const socket=M(0x0e0b08,0.6,0),glowEye=new THREE.MeshBasicMaterial({color:0xc8e86a});
+    for(const sx of [-1,1]){
+      g.add(ball(0.031,socket,sx*0.040,1.640,0.084,1.0,1.1,0.6));
+      g.add(ball(0.0115,glowEye,sx*0.040,1.638,0.098,1.0,1.0,0.6));
+    }
+    g.add(mesh(new THREE.BoxGeometry(0.052,0.030,0.020),M(0x241a14,0.8,0),0,1.555,0.092));
+    g.add(mesh(new THREE.BoxGeometry(0.090,0.075,0.022),bloodZ,0.035,1.245,0.140));
+    g.add(mesh(new THREE.BoxGeometry(0.060,0.110,0.020),bloodZ,-0.060,1.120,0.138));
+    // a rib showing through the torn shirt
+    for(let i=0;i<3;i++)g.add(mesh(new THREE.BoxGeometry(0.075,0.011,0.014),boneZ,0.045,1.300-i*0.036,0.152));
+    g.userData.zomb=true;
+    return g;
+  }
   const FOE_SPOTS=[{fl:1,x:3.2,z:3.6},{fl:3,x:1.6,z:-1.2},{fl:5,x:2.6,z:3.2},{fl:7,x:2.2,z:-3.4},
     {street:[13.5,0,-6.5]},{street:[24.0,0,-4.0]}];
   for(const d of FOE_SPOTS){
-    const g=makePerson(0x4e4336,0x2c2c31,0x191512);
+    const g=makeZombie();
     const p=d.street?new V3(d.street[0],d.street[1],d.street[2]):L(d.x,d.z);
     if(!d.street)p.y=d.fl*FH;
     g.position.copy(p);g.rotation.y=Math.random()*6.28;scene.add(g);
@@ -1045,7 +1089,7 @@
     f.g.position.x+=(f.g.position.x-fromX)/d*0.32;f.g.position.z+=(f.g.position.z-fromZ)/d*0.32;
     bloodSpray(f.g.position.x,f.g.position.y+1.30,f.g.position.z,f.g.position.x-fromX,f.g.position.z-fromZ,6,1.1);
     if(f.hp<=0){
-      f.down=0.001;f.state='down';toast('Looter down.',1400);
+      f.down=0.001;f.state='down';toast('Zombie down.',1400);
       bloodSpray(f.g.position.x,f.g.position.y+1.25,f.g.position.z,f.g.position.x-fromX,f.g.position.z-fromZ,18,1.5);
       const gy=groundAt(f.g.position.x,f.g.position.z,f.g.position.y+0.4);
       bloodPool(f.g.position.x,gy,f.g.position.z,1.05);
@@ -1076,173 +1120,6 @@
     $('hpfill').style.width=P.hp+'%';$('hpn').textContent=P.hp;
     if(P.hp<=0){toast('You were beaten back.',2500);fail();}
   }
-  // ================= the horse =================
-  const horse={g:new THREE.Group(),heading:0,speed:0,vy:0,walk:0,ridden:false,graze:0,gt:2};
-  {
-    const g=horse.g;
-    const coat=clothTex('#55402e',6,5), coat2=clothTex('#3a2a1d',6,5);
-    const hideM=new THREE.MeshStandardMaterial({map:coat,roughness:0.95,metalness:0}),
-          darkM=new THREE.MeshStandardMaterial({map:coat2,roughness:0.95,metalness:0}),
-          maneM=M(0x241a12,0.98,0),hoofM=M(0x201c18,0.6,0.1),
-          eyeM=M(0x141008,0.3,0.1),
-          leatherM=M(0x4a3524,0.85,0.05),blanketM=new THREE.MeshStandardMaterial({map:texPack,roughness:0.93}),
-          steelM=M(0x7b8280,0.4,0.8);
-    // barrel: chest, belly and hindquarters
-    g.add(ball(0.330,hideM,0,1.055,0.330,0.98,0.96,1.18));      // chest
-    g.add(ball(0.300,hideM,0,1.030,0.000,0.95,0.92,1.25));      // belly
-    g.add(ball(0.345,hideM,0,1.060,-0.360,1.00,1.00,1.12));     // hindquarters
-    for(const sx of [-1,1]){
-      g.add(ball(0.150,hideM,sx*0.215,1.090,0.300,0.80,1.05,1.05));  // shoulder
-      g.add(ball(0.165,hideM,sx*0.215,1.060,-0.345,0.80,1.05,1.00)); // haunch
-    }
-    // withers and topline
-    g.add(ball(0.250,darkM,0,1.195,0.090,0.90,0.45,1.70));
-    // neck, rising forward
-    { const n=seg(0.185,0.135,0.560,hideM);n.position.set(0,1.330,0.520);n.rotation.x=-0.62;g.add(n); }
-    g.add(ball(0.160,hideM,0,1.190,0.430,1.00,0.90,1.00));      // base of the neck
-    // head
-    const head=new THREE.Group();head.position.set(0,1.600,0.800);head.rotation.x=0.50;g.add(head);
-    head.add(ball(0.125,hideM,0,0,0,0.90,1.05,1.15));            // skull
-    { const mz=new THREE.Mesh(new THREE.CylinderGeometry(0.082,0.070,0.300,12),hideM);
-      mz.rotation.x=1.35;mz.position.set(0,-0.130,0.135);head.add(mz); }   // muzzle
-    head.add(ball(0.078,darkM,0,-0.250,0.215,1.0,0.85,0.90));    // nose
-    for(const sx of [-1,1]){
-      head.add(ball(0.020,darkM,sx*0.035,-0.272,0.258,1.0,1.2,0.8));        // nostril
-      head.add(ball(0.028,eyeM,sx*0.098,0.030,0.030,0.85,1.0,0.9));         // eye
-      const ear=mesh(new THREE.ConeGeometry(0.040,0.115,5),hideM,sx*0.062,0.135,-0.030);
-      ear.rotation.set(-0.18,0,sx*0.22);ear.scale.z=0.55;head.add(ear);
-    }
-    // forelock and mane down the neck
-    head.add(ball(0.070,maneM,0,0.110,0.045,1.0,0.75,0.75));
-    for(let i=0;i<12;i++){
-      const t=i/11, m=mesh(new THREE.BoxGeometry(0.052,0.165,0.040),maneM,
-        0,1.620-t*0.430,0.740-t*0.600);
-      m.rotation.x=-0.55-t*0.25;g.add(m);
-    }
-    // tail
-    { const t=new THREE.Group();t.position.set(0,1.210,-0.640);t.rotation.x=0.95;g.add(t);
-      t.add(seg(0.060,0.035,0.520,maneM));horse.tailG=t; }
-    // legs: four, each with an upper, a cannon and a hoof
-    horse.legs=[];
-    for(const [sx,sz,fr] of [[-1,0.330,1],[1,0.330,1],[-1,-0.360,0],[1,-0.360,0]]){
-      const hip=new THREE.Group();hip.position.set(sx*0.195,0.960,sz);g.add(hip);
-      hip.add(seg(0.090,0.058,0.470,hideM));
-      const low=new THREE.Group();low.position.y=-0.470;hip.add(low);
-      low.add(seg(0.050,0.040,0.400,hideM));
-      low.add(ball(0.055,hideM,0,0,0));                                   // knee / hock
-      const hoof=mesh(new THREE.CylinderGeometry(0.062,0.070,0.090,10),hoofM,0,-0.440,0.010);
-      low.add(hoof);
-      low.add(ball(0.050,darkM,0,-0.395,0,1.0,0.8,1.0));                  // fetlock
-      horse.legs.push({hip,low,fr});
-    }
-    // saddle, blanket, girth, stirrups and bridle
-    g.add(mesh(new THREE.BoxGeometry(0.420,0.045,0.520),blanketM,0,1.345,0.055));
-    g.add(ball(0.215,leatherM,0,1.395,0.060,1.00,0.42,1.25));             // seat
-    g.add(ball(0.090,leatherM,0,1.455,0.250,0.85,0.70,0.60));             // pommel
-    g.add(ball(0.080,leatherM,0,1.450,-0.150,0.95,0.65,0.55));            // cantle
-    for(const sx of [-1,1]){
-      g.add(mesh(new THREE.BoxGeometry(0.028,0.300,0.150),leatherM,sx*0.215,1.260,0.060)); // flap
-      g.add(mesh(new THREE.BoxGeometry(0.020,0.230,0.020),leatherM,sx*0.235,1.195,0.075)); // leather
-      const st=mesh(new THREE.TorusGeometry(0.052,0.013,6,12),steelM,sx*0.235,1.070,0.075);
-      g.add(st);
-    }
-    g.add(mesh(new THREE.BoxGeometry(0.030,0.330,0.090),leatherM,0.300,1.150,0.190));
-    g.add(mesh(new THREE.BoxGeometry(0.030,0.330,0.090),leatherM,-0.300,1.150,0.190));
-    // bridle: cheek pieces and a noseband, with reins back to the pommel
-    head.add(mesh(new THREE.BoxGeometry(0.175,0.022,0.028),leatherM,0,-0.175,0.165));
-    for(const sx of [-1,1])head.add(mesh(new THREE.BoxGeometry(0.020,0.300,0.022),leatherM,sx*0.088,-0.040,0.095));
-    { const r=mesh(new THREE.BoxGeometry(0.016,0.016,0.760),leatherM,0.120,1.470,0.430);
-      r.rotation.x=-0.28;g.add(r);
-      const r2=mesh(new THREE.BoxGeometry(0.016,0.016,0.760),leatherM,-0.120,1.470,0.430);
-      r2.rotation.x=-0.28;g.add(r2); }
-    horse.head=head;
-    g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
-  }
-  horse.g.position.set(START.x+2.6,0,START.z+1.0);
-  horse.heading=Math.PI;horse.g.rotation.y=horse.heading;
-  scene.add(horse.g);
-  const SADDLE=new V3(0,1.52,0.06);          // where the rider sits, in the horse's own space
-
-  function horseSaddleWorld(){
-    return SADDLE.clone().applyEuler(new THREE.Euler(0,horse.heading,0)).add(horse.g.position);
-  }
-  function nearHorse(){
-    if(horse.ridden)return false;
-    const d=Math.hypot(P.pos.x-horse.g.position.x,P.pos.z-horse.g.position.z);
-    return d<3.0&&Math.abs(P.pos.y-horse.g.position.y)<2.2;
-  }
-  function mountHorse(){
-    horse.ridden=true;horse.speed=0;P.vy=0;P.flying=false;P.climbing=false;
-    toast('Up on the horse. Arrow keys to ride, G to get down.',2600);
-  }
-  function dismountHorse(){
-    horse.ridden=false;horse.speed=0;
-    // step off to whichever side is clear
-    for(const sx of [1,-1,0]){
-      for(const back of [0,1]){
-        const ox=Math.cos(horse.heading)*1.35*sx-Math.sin(horse.heading)*1.2*back;
-        const oz=-Math.sin(horse.heading)*1.35*sx-Math.cos(horse.heading)*1.2*back;
-        const x=horse.g.position.x+ox,z=horse.g.position.z+oz;
-        const gy=groundAt(x,z,horse.g.position.y+1.0);
-        if(!blockedAt(x,z,gy)){P.pos.set(x,gy,z);P.vy=0;toast('Down.',1200);return;}
-      }
-    }
-    P.pos.set(horse.g.position.x,horse.g.position.y,horse.g.position.z);P.vy=0;
-  }
-  function updateHorse(dt){
-    const g=horse.g;
-    if(horse.ridden){
-      const fwd=(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0);
-      const turn=(keys.ArrowLeft?1:0)-(keys.ArrowRight?1:0);
-      const gallop=keys.ShiftLeft||keys.ShiftRight;
-      const top=gallop?13.5:6.4;
-      horse.speed+=((fwd>0?top:fwd<0?-2.6:0)-horse.speed)*Math.min(1,dt*(fwd?2.2:3.4));
-      if(Math.abs(horse.speed)<0.02)horse.speed=0;
-      // he turns faster at a walk than at a gallop, like a real animal
-      horse.heading+=turn*dt*(1.9-Math.min(1.25,Math.abs(horse.speed)/12));
-      const nx=g.position.x+Math.sin(horse.heading)*horse.speed*dt,
-            nz=g.position.z+Math.cos(horse.heading)*horse.speed*dt;
-      if(!blockedAt(nx,g.position.z,g.position.y))g.position.x=nx; else horse.speed*=0.3;
-      if(!blockedAt(g.position.x,nz,g.position.y))g.position.z=nz; else horse.speed*=0.3;
-      horse.walk+=Math.abs(horse.speed)*dt*(gallop?2.6:3.4);
-      // the rider goes where the saddle is
-      const sw=horseSaddleWorld();
-      P.pos.copy(sw);P.vy=0;P.onGround=true;P.face=horse.heading;
-      P.speed=Math.abs(horse.speed);
-    }else{
-      horse.speed+=(0-horse.speed)*Math.min(1,dt*4);
-      horse.gt-=dt;
-      if(horse.gt<=0){horse.gt=3+Math.random()*5;horse.graze=horse.graze>0.5?0:1;}
-      horse.head.rotation.x+=((horse.graze>0.5?1.35:0.50)-horse.head.rotation.x)*Math.min(1,dt*1.6);
-    }
-    g.rotation.y=horse.heading;
-    // ground and gravity
-    const gy=groundAt(g.position.x,g.position.z,g.position.y+0.6);
-    if(g.position.y>gy+0.05){horse.vy-=18*dt;g.position.y=Math.max(gy,g.position.y+horse.vy*dt);if(g.position.y<=gy)horse.vy=0;}
-    else{horse.vy=0;g.position.y+=(gy-g.position.y)*Math.min(1,dt*10);}
-    // gait: diagonal pairs at a trot, front and back pairs at a gallop
-    const sp=Math.abs(horse.speed);
-    if(sp>0.15){
-      const gallop=sp>8.5, a=Math.sin(horse.walk)*(gallop?0.95:0.62);
-      if(gallop){
-        horse.legs[0].hip.rotation.x=a;horse.legs[1].hip.rotation.x=a*0.92;
-        horse.legs[2].hip.rotation.x=-a*0.92;horse.legs[3].hip.rotation.x=-a;
-      }else{
-        horse.legs[0].hip.rotation.x=a;horse.legs[3].hip.rotation.x=a;
-        horse.legs[1].hip.rotation.x=-a;horse.legs[2].hip.rotation.x=-a;
-      }
-      for(const Lg of horse.legs)Lg.low.rotation.x=-Math.abs(Lg.hip.rotation.x)*0.60;
-      g.position.y+=Math.abs(Math.sin(horse.walk*2))*(gallop?0.075:0.030);
-      horse.head.rotation.x+=((0.50-(gallop?0.22:0.08)*Math.sin(horse.walk*2))-horse.head.rotation.x)*Math.min(1,dt*9);
-      horse.tailG.rotation.z=Math.sin(horse.walk*1.4)*0.20;
-    }else{
-      const k=Math.min(1,dt*7);
-      for(const Lg of horse.legs){Lg.hip.rotation.x+=(0-Lg.hip.rotation.x)*k;Lg.low.rotation.x+=(0-Lg.low.rotation.x)*k;}
-      horse.tailG.rotation.z=Math.sin(time*1.6)*0.10;
-    }
-    $('horse').textContent=horse.ridden?(sp>8.5?'galloping':sp>0.3?'riding':'standing'):
-      (nearHorse()?'ready — press G':'waiting');
-  }
   function updateFoes(dt){
     for(const f of foes){
       const g=f.g;
@@ -1252,7 +1129,7 @@
         g.userData.arms[0].rotation.x=0.3;g.userData.arms[1].rotation.x=-0.3;
         continue;
       }
-      if(f.hurt>0){f.hurt-=dt;g.userData.arms[0].rotation.x=-0.9;g.userData.arms[1].rotation.x=-0.9;
+      if(f.hurt>0){f.hurt-=dt;g.userData.arms[0].rotation.x=-1.6;g.userData.arms[1].rotation.x=-1.6;g.rotation.z=0;
         if(f.hurt<=0)f.state='chase';continue;}
       const dpx=P.pos.x-g.position.x,dpz=P.pos.z-g.position.z,dpy=P.pos.y-g.position.y;
       const dp=Math.hypot(dpx,dpz);
@@ -1260,19 +1137,25 @@
       const sees=d<9&&Math.abs(dy)<2.2&&mission.phase==='active';
       if(f.state==='idle'){
         f.t-=dt;g.userData.legs[0].rotation.x=0;g.userData.legs[1].rotation.x=0;
-        g.userData.arms[0].rotation.x=0.05;g.userData.arms[1].rotation.x=-0.05;
-        if(sees){f.state='chase';toast('A looter has seen you.',1800);}
+        g.rotation.z=Math.sin(time*0.9+f.walk)*0.045;                 // swaying on the spot
+        g.userData.arms[0].rotation.x=-0.95;g.userData.arms[1].rotation.x=-0.90;
+        if(sees){f.state='chase';toast('A zombie has seen you.',1800);}
       }else if(f.state==='chase'){
         if(!sees){f.state='idle';continue;}
         g.rotation.y=Math.atan2(dx,dz);
         if(d>1.35){
-          const sp=2.6*dt;
+          const sp=1.75*dt;                       // the dead are not quick
           const nx=g.position.x+dx/d*sp,nz=g.position.z+dz/d*sp;
           if(!blockedAt(nx,nz,g.position.y)){g.position.x=nx;g.position.z=nz;}
-          f.walk+=dt*9;
-          const a=Math.sin(f.walk)*0.6;
-          g.userData.legs[0].rotation.x=a;g.userData.legs[1].rotation.x=-a;
-          g.userData.arms[0].rotation.x=-a;g.userData.arms[1].rotation.x=a;
+          f.walk+=dt*5.2;
+          const a=Math.sin(f.walk)*0.52;
+          // one leg drags, so the gait limps
+          g.userData.legs[0].rotation.x=a;g.userData.legs[1].rotation.x=-a*0.45;
+          // arms stay out in front, swaying
+          g.userData.arms[0].rotation.x=-1.42+Math.sin(f.walk*0.8)*0.14;
+          g.userData.arms[1].rotation.x=-1.36-Math.sin(f.walk*0.8)*0.14;
+          g.rotation.z=Math.sin(f.walk)*0.075;
+          g.position.y+=Math.abs(Math.sin(f.walk))*0.015;
         }else{f.state='wind';f.t=0.55;}
       }else if(f.state==='wind'){
         f.t-=dt;g.rotation.y=Math.atan2(dx,dz);
@@ -1318,7 +1201,6 @@
     if(back){P.flipT=0.6;P.vy=5.2;P.onGround=false;}       // backflip out of trouble
   }
   function updatePlayer(dt){
-    if(horse.ridden)return {moving:false,sprint:false};
     lookIdle+=dt;
     const playing=mission.phase==='active'||mission.phase==='free';
     let ix=0,iz=0;
@@ -1523,15 +1405,6 @@
       // the glow pulses and flares on the swing
       bladeGlow.material.opacity=lit?(0.26+0.10*Math.sin(time*26)+(P.atkT>0?0.16:0)):0;
       bladeGlow.scale.x=bladeGlow.scale.z=1+(P.atkT>0?0.18:0); }
-    if(horse.ridden){
-      // P.pos marks the saddle; his hips sit there, so drop the model by its hip height
-      warrior.position.y-=0.95;
-      warrior.rotation.y=horse.heading;
-      // seated: thighs forward, knees bent, hands on the reins
-      lh=-1.30;rh=-1.30;lk=1.15;rk=1.15;
-      la=-0.70;ra=-0.70;le=0.95;re=0.95;
-      lean=0.10+Math.min(0.12,Math.abs(horse.speed)/90);
-    }
     if(dip>0&&P.onGround&&!P.climbing){
       lh=rh=-0.62*dip;lk=rk=1.85*dip;lan=ran=-0.95*dip;
       la=ra=-0.85*dip;le=re=1.0*dip;lean=0.42*dip;bob=-0.30*dip;twist=0;}
@@ -1712,9 +1585,9 @@
   let camRecentreRate=0;
   function updateCamera(){
     if(freezeCam)return;
-    const tx=P.pos.x,ty=P.pos.y+(horse.ridden?1.0:1.6),tz=P.pos.z;
+    const tx=P.pos.x,ty=P.pos.y+1.6,tz=P.pos.z;
     const ux=Math.sin(camYaw)*Math.cos(camPitch),uy=Math.sin(camPitch),uz=Math.cos(camYaw)*Math.cos(camPitch);
-    const DMAX=horse.ridden?8.5:5;
+    const DMAX=5;
     let d=DMAX;
     for(let dd=0.55;dd<=DMAX;dd+=0.14){
       if(camBlocked(tx+ux*dd,ty+uy*dd,tz+uz*dd)){d=dd-0.14;break;}
@@ -1741,11 +1614,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateHorse(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateFoes(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);updateHorse(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,horse,mountHorse,dismountHorse,nearHorse,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3).parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateFoes(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3).parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
