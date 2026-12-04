@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 68: grey plate, helm and jetpack</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 69: save the living</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
     Left click or Q to strike with the spear &nbsp; E by a car to drive it &nbsp; H smears the plate to pass among them &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Plate: <span id="disg">clean</span> &nbsp; Zombies: <span id="horde">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>Plate: <span id="disg">clean</span> &nbsp; Zombies: <span id="horde">—</span><br>People: <span id="ppl">—</span><br>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -819,8 +819,24 @@
     g.userData={arms,legs};return g;
   }
   const npcs=[];
-  [[-5,-9.2,0x3a6ea5,0x2a2a33,0x2b1d12],[-2,-8.6,0xb04a4a,0x333b4a,0x6b4a2a],[2,-9.4,0xd9c36a,0x2f3a3f,0x111111],[6,-8.4,0x5a9a6a,0x3a3a44,0x8a6a3a],[8.5,-9.6,0xa06ac0,0x2a3040,0x1a1a1a]]
-   .forEach((d,i)=>{const p=makePerson(d[2],d[3],d[4]);p.position.set(BC.x+d[0],0,BC.z+d[1]);p.rotation.y=Math.PI;p.userData.ph=i*1.3;scene.add(p);npcs.push(p);});
+  // ---- the living, out on the streets, with the dead coming for them ----
+  const PEOPLE=[];
+  {
+    const COL=[[0x3a6ea5,0x2a2a33,0x2b1d12],[0xb04a4a,0x333b4a,0x6b4a2a],[0xd9c36a,0x2f3a3f,0x111111],
+               [0x5a9a6a,0x3a3a44,0x8a6a3a],[0xa06ac0,0x2a3040,0x1a1a1a],[0xdfe3ea,0x3b3f49,0x4a3420],
+               [0x2f8f8a,0x33302c,0x201712],[0xc9742f,0x2c3340,0x120f0c]];
+    for(let i=0;i<16;i++){
+      const c=COL[i%COL.length];
+      const g=makePerson(c[0],c[1],c[2]);
+      g.position.set(0,0,0);g.rotation.y=Math.random()*6.283;scene.add(g);
+      PEOPLE.push({g,state:'out',walk:0,ph:Math.random()*6.283,
+                   panic:0,grabT:0,grabber:-1,idleT:1+Math.random()*4,
+                   wx:0,wz:0,sp:4.2+Math.random()*1.1});
+      npcs.push(g);g.userData.ph=i*1.3;
+    }
+  }
+  let peopleSafe=0,peopleLost=0;
+  function peopleLeft(){let n=0;for(const q of PEOPLE)if(q.state==='out'||q.state==='run')n++;return n;}
   const victims=[];
   const VDEF=[{fl:3,x:4.9,z:-4.9,ry:-Math.PI*0.5-0.4,c:[0xe0e0e8,0x4a4f5a,0x3a2a1a]},
     {fl:1,x:3.4,z:3.0,ry:2.5,c:[0xc0504a,0x35405a,0x20150e]},
@@ -1285,8 +1301,15 @@
         continue;
       }
       let x=horde.x[i],z=horde.z[i];
-      const dx=px-x,dz=pz-z,d=Math.hypot(dx,dz);
-      const awake=!disguised&&d<70&&Math.abs(py-horde.y[i])<4.0;
+      let dx=px-x,dz=pz-z,d=Math.hypot(dx,dz);
+      let awake=!disguised&&d<70&&Math.abs(py-horde.y[i])<4.0;
+      // a living body closer than you is the one it goes for
+      for(let q=0;q<PEOPLE.length;q++){
+        const pq=PEOPLE[q];
+        if(pq.state==='lost'||pq.state==='safe')continue;
+        const qx=pq.g.position.x-x,qz=pq.g.position.z-z,qd=Math.hypot(qx,qz);
+        if(qd<26&&(!awake||qd<d)){dx=qx;dz=qz;d=qd;awake=true;}
+      }
       if(awake&&d>0.85){
         const sp=horde.sp[i]*dt;
         x+=dx/d*sp;z+=dz/d*sp;
@@ -1346,6 +1369,124 @@
     $('horde').textContent=horde.alive+' standing';
   }
 
+
+  // ================= saving the living =================
+  // Each of them runs from the nearest of the dead and makes for the safe zone.
+  // They are quicker than a zombie, so they live unless they are cornered — and
+  // once one has hold of them you have a few seconds to kill it.
+  function nearestZombieTo(x,z,maxd){
+    let bj=-1,bd=maxd;
+    const CELL=horde.CELL,cells=horde.cells;
+    const cx=(x/CELL)|0,cz=(z/CELL)|0,R=Math.ceil(maxd/CELL);
+    for(let ox=-R;ox<=R;ox++)for(let oz=-R;oz<=R;oz++){
+      const b=cells.get((cx+ox)*73856093^(cz+oz)*19349663);
+      if(!b)continue;
+      for(let q=0;q<b.length;q++){
+        const j=b[q];if(horde.st[j])continue;
+        const d=Math.hypot(horde.x[j]-x,horde.z[j]-z);
+        if(d<bd){bd=d;bj=j;}
+      }
+    }
+    return [bj,bd];
+  }
+  function updatePeople(dt){
+    for(const q of PEOPLE){
+      const g=q.g;
+      if(q.state==='lost'){
+        q.grabT=Math.min(1,q.grabT+dt*2.5);
+        g.rotation.x=-Math.PI/2*q.grabT;
+        continue;
+      }
+      if(q.state==='safe')continue;
+      const x=g.position.x,z=g.position.z;
+      // reached the safe zone?
+      if(Math.hypot(x-safePos.x,z-safePos.z)<3.0){
+        q.state='safe';peopleSafe++;g.userData.busy=false;
+        g.position.set(safePos.x+Math.cos(peopleSafe*1.7)*2.4,groundAt(safePos.x,safePos.z,1),
+                       safePos.z+Math.sin(peopleSafe*1.7)*2.4);
+        toast('One of them made it to the safe zone. ('+peopleSafe+' safe)',2200);
+        continue;
+      }
+      const [zj,zd]=nearestZombieTo(x,z,16);
+      // caught
+      if(q.grabber>=0&&(horde.st[q.grabber]||Math.hypot(horde.x[q.grabber]-x,horde.z[q.grabber]-z)>1.9)){
+        q.grabber=-1;q.grabT=0;toast('You got it off them.',1600);
+      }
+      if(q.grabber<0&&zj>=0&&zd<0.95){q.grabber=zj;q.grabT=0;toast('One of them has been caught — kill it!',2200);}
+      if(q.grabber>=0){
+        q.grabT+=dt;
+        g.userData.arms[0].rotation.x=-2.6;g.userData.arms[1].rotation.x=-2.6;
+        g.rotation.y+=dt*6;                                   // struggling
+        if(q.grabT>6.0){
+          q.state='lost';q.grabT=0;peopleLost++;g.userData.busy=true;
+          bloodSpray(x,1.1,z,0,1,10,1.4);
+          toast('You lost one of them.',2600);
+        }
+        continue;
+      }
+      let tx,tz,running=false;
+      if(zj>=0){
+        running=true;q.panic=2.5;
+        // away from the thing chasing them, and toward the light
+        const ax=(x-horde.x[zj])/(zd||1),az=(z-horde.z[zj])/(zd||1);
+        const sx=safePos.x-x,sz=safePos.z-z,sd=Math.hypot(sx,sz)||1;
+        // score eight ways out: away from the thing behind them, toward the
+        // light, and above all somewhere they will not run into a wall
+        let bs=-1e9,bx=ax,bz=az;
+        for(let k=0;k<8;k++){
+          const a=k*Math.PI/4, ox=Math.sin(a), oz=Math.cos(a);
+          let sc=(ox*ax+oz*az)*2.0 + (ox*sx/sd+oz*sz/sd)*0.9;
+          let clear=0;
+          for(const r of [1.2,2.6,4.2]){
+            if(blockedAt(x+ox*r,z+oz*r,g.position.y))break;
+            clear=r;
+          }
+          sc+=clear*0.65;
+          if(clear<1.2)sc-=6;
+          if(sc>bs){bs=sc;bx=ox;bz=oz;}
+        }
+        tx=x+bx*9;tz=z+bz*9;
+      }else if(q.panic>0){
+        q.panic-=dt;running=true;
+        const sx=safePos.x-x,sz=safePos.z-z,sd=Math.hypot(sx,sz)||1;
+        tx=x+(sx/sd)*8;tz=z+(sz/sd)*8;
+      }else{
+        // nothing after them: shuffle about where they are
+        q.idleT-=dt;
+        if(q.idleT<=0){q.idleT=3+Math.random()*5;
+          q.wx=x+(Math.random()-0.5)*7;q.wz=z+(Math.random()-0.5)*7;}
+        tx=q.wx;tz=q.wz;
+      }
+      q.state=running?'run':'out';
+      g.userData.busy=running;
+      const dx=tx-x,dz=tz-z,d=Math.hypot(dx,dz);
+      if(d>0.4){
+        const sp=(running?q.sp:1.1)*dt;
+        let a=Math.atan2(dx,dz)-g.rotation.y;a=Math.atan2(Math.sin(a),Math.cos(a));
+        g.rotation.y+=a*Math.min(1,dt*9);
+        const ux=dx/d,uz=dz/d;
+        const nx=x+ux*sp,nz=z+uz*sp;
+        const okx=!blockedAt(nx,z,g.position.y),okz=!blockedAt(x,nz,g.position.y);
+        if(okx)g.position.x=nx;
+        if(okz)g.position.z=nz;
+        if(!okx&&!okz){
+          // pinned: feel along the wall both ways rather than standing there to be eaten
+          for(const t of [1,-1]){
+            const px2=x-uz*sp*t, pz2=z+ux*sp*t;
+            if(!blockedAt(px2,pz2,g.position.y)){g.position.x=px2;g.position.z=pz2;break;}
+          }
+        }
+        q.walk+=sp*(running?4.4:3.0);
+        const sw=Math.sin(q.walk)*(running?0.95:0.45);
+        g.userData.legs[0].rotation.x=sw;g.userData.legs[1].rotation.x=-sw;
+        if(running){g.userData.arms[0].rotation.x=-sw-0.3;g.userData.arms[1].rotation.x=sw-0.3;}
+      }
+      const gy=groundAt(g.position.x,g.position.z,g.position.y+0.4);
+      g.position.y+=(gy-g.position.y)*Math.min(1,dt*9);
+      g.rotation.x=0;
+    }
+    $('ppl').textContent=peopleSafe+' safe, '+peopleLeft()+' out there'+(peopleLost?', '+peopleLost+' lost':'');
+  }
 
   // ================= Driving =================
   const CAR_W=0.95,CAR_L=2.15;
@@ -1710,7 +1851,7 @@
     // extinguisher glow
     extRing.rotation.z=time;
     // npcs
-    for(const n of npcs){const a=n.userData.arms,ph=n.userData.ph;a[0].rotation.x=-2.5+Math.sin(time*5+ph)*0.35;a[1].rotation.x=-2.5+Math.sin(time*5+ph+1.5)*0.35;n.position.y=Math.abs(Math.sin(time*3+ph))*0.05;}
+    for(const n of npcs){if(n.userData.busy)continue;const a=n.userData.arms,ph=n.userData.ph;a[0].rotation.x=-2.5+Math.sin(time*5+ph)*0.35;a[1].rotation.x=-2.5+Math.sin(time*5+ph+1.5)*0.35;n.position.y=Math.abs(Math.sin(time*3+ph))*0.05;}
     for(const v of victims){if(v.state==='trapped'){const a=v.g.userData.arms;a[0].rotation.x=-1.3;a[1].rotation.x=-1.3;}}
     // smoke
     const k=0.3+0.7*fire.hp;
@@ -1870,14 +2011,31 @@
   // move in small substeps so stairs and walls behave the same at any frame rate
   function stepSim(dt){const n=Math.min(6,Math.max(1,Math.ceil(dt/0.02))),h=dt/n;let info;for(let i=0;i<n;i++)info=updatePlayer(h);return info;}
   mission.phase='start';
+  // scatter the living over the streets, on open ground and nowhere near a wall
+  {
+    let i=0,guard=0;
+    while(i<PEOPLE.length&&guard<40000){
+      guard++;
+      const x=(Math.random()*2-1)*75, z=(Math.random()*2-1)*75;
+      if(Math.hypot(x-START.x,z-START.z)<20)continue;          // not on top of you
+      if(Math.hypot(x-safePos.x,z-safePos.z)<16)continue;      // and not already safe
+      const gy=groundAt(x,z,1.2);
+      if(gy>0.8||blockedAt(x,z,gy))continue;
+      // room to move in every direction, so nobody starts pinned against a wall
+      let open=true;
+      for(const o of [[1.2,0],[-1.2,0],[0,1.2],[0,-1.2]])if(blockedAt(x+o[0],z+o[1],gy)){open=false;break;}
+      if(!open)continue;
+      const q=PEOPLE[i];q.g.position.set(x,gy,z);q.wx=x;q.wz=z;i++;
+    }
+  }
   setDisguise(false);   // he starts in clean grey plate
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateHorde(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateHorde(dt);updatePeople(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateHorde(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,setDisguise,isDisguised:()=>disguised,horde,hordeKillNear,cars,enterCar,exitCar,nearestCar,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateHorde(dt);updatePeople(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,setDisguise,isDisguised:()=>disguised,PEOPLE,updatePeople,peopleLeft:()=>peopleLeft(),peopleCount:()=>({safe:peopleSafe,lost:peopleLost}),horde,hordeKillNear,cars,enterCar,exitCar,nearestCar,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
