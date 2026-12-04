@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 47: army camouflage</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 48: arms held clear</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -1225,8 +1225,10 @@
     ankL.rotation.x+=(lan-ankL.rotation.x)*k;ankR.rotation.x+=(ran-ankR.rotation.x)*k;
     armL.rotation.x+=(la-armL.rotation.x)*k;armR.rotation.x+=(ra-armR.rotation.x)*k;
     elbL.rotation.x+=(-le-elbL.rotation.x)*k;elbR.rotation.x+=(-re-elbR.rotation.x)*k;
-    armL.rotation.z+=(0.055-armL.rotation.z)*k;
-    armR.rotation.z+=(-0.055-armR.rotation.z)*k;
+    // arms held a little clear of the body, more so when he is carrying someone
+    const flare=0.20+(mission.carrying?0.06:0);
+    armL.rotation.z+=(flare-armL.rotation.z)*k;
+    armR.rotation.z+=(-flare-armR.rotation.z)*k;
     let spinX=0,spinZ=0;
     if(P.flipT>0){spinX=-(1-P.flipT/0.78)*Math.PI*2;}
     else if(P.dodgeT>0){
