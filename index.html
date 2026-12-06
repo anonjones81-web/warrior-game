@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 73: the rail cannon</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;<span id="mname">Mission 1</span> &nbsp;<span style="color:#7ddc8b">build 74: two missions</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -55,11 +55,26 @@
     <span class="btn">Click to start</span>
     <p id="msg" style="font-size:12px;margin-top:14px"></p>
   </div></div>
+  <div id="pick" class="ov"><div class="box">
+    <h1>Choose a mission</h1>
+    <p><span class="btn" id="m1">1 &nbsp;· &nbsp;The burning building</span></p>
+    <p style="opacity:.75;margin-top:-6px">Five people trapped inside. Find them, carry them out, put the fire out.</p>
+    <p style="margin-top:18px"><span class="btn" id="m2">2 &nbsp;· &nbsp;Clear the city</span></p>
+    <p style="opacity:.75;margin-top:-6px">A hundred of the dead, in four waves off the edge of the map. Put every one of them down.</p>
+  </div></div>
   <div id="brief" class="ov"><div class="box">
     <h1>📞 Emergency call</h1>
     <p>“<b>Five people</b> are trapped in a 12-storey building downtown — one behind a locked door on the <b>third floor</b>. There is smoke and a fire inside. Please hurry!”</p>
     <p>Take as long as you need. Find a way in, find all five, carry them to the green safe zone (you can carry them all at once, but it slows you slightly), and put the fire out.</p>
     <span class="btn" id="go">Go!</span>
+  </div></div>
+  <div id="brief2" class="ov"><div class="box">
+    <h1>☢ Clear the city</h1>
+    <p>“A <b>hundred</b> of them are loose downtown and more keep coming in off the ring road. Put them all down.
+       They come in <b>four waves of twenty-five</b> — clear one and the next walks in from the edge.”</p>
+    <p>The <b>rail cannon</b> (X) takes out a whole street at once but holds only six charges, one back every eight
+       seconds. The <b>spear</b> (Q) never runs out. People are still out there — keep them alive if you can.</p>
+    <span class="btn" id="go2">Go!</span>
   </div></div>
   <div id="fail" class="ov"><div class="box">
     <h1>Time's up</h1>
@@ -951,11 +966,20 @@
 
   // ================= Mission state =================
   const START=new V3(0,0,24);
-  const mission={phase:'start',t:0,picked:false,carrying:false,delivered:false,nPicked:0,nDel:0,nCar:0,hasExt:false,
-    nearBuilding:false,inside:false,floor3:false,room:false,fireOut:false,cp:null,cps:0,briefT:0};
+  const mission={id:1,phase:'start',t:0,picked:false,carrying:false,delivered:false,nPicked:0,nDel:0,nCar:0,hasExt:false,
+    nearBuilding:false,inside:false,floor3:false,room:false,fireOut:false,cp:null,cps:0,briefT:0,
+    wave:0,waves:4,per:25,spawned:0,killed:0};
   mission.cp={pos:START.clone(),vs:null,t:0,name:'the start'};
-  function objText(){return ['Get to the burning building','Get inside the building','Reach the 3rd floor','Break into the trapped person’s room','Find and pick up all 5 people ('+mission.nPicked+'/5 picked up)','Carry them to the safe zone (green ring) — Rescued '+mission.nDel+'/5','Put out the fire (extinguisher in the lobby)'];}
-  function objDone(){return [mission.nearBuilding,mission.inside,mission.floor3,mission.room,mission.nPicked>=NV,mission.nDel>=NV,mission.fireOut];}
+  function objText(){
+    if(mission.id===2)return [
+      'Wave '+Math.max(1,mission.wave)+' of '+mission.waves+' — '+hordeStanding()+' still standing',
+      'Put down all '+(mission.waves*mission.per)+' of them — '+mission.killed+' down so far',
+      'Keep the people out there alive — '+peopleCount2()];
+    return ['Get to the burning building','Get inside the building','Reach the 3rd floor','Break into the trapped person’s room','Find and pick up all 5 people ('+mission.nPicked+'/5 picked up)','Carry them to the safe zone (green ring) — Rescued '+mission.nDel+'/5','Put out the fire (extinguisher in the lobby)'];}
+  function objDone(){
+    if(mission.id===2)return [hordeStanding()===0&&mission.wave>=mission.waves,
+                              mission.killed>=mission.waves*mission.per, false];
+    return [mission.nearBuilding,mission.inside,mission.floor3,mission.room,mission.nPicked>=NV,mission.nDel>=NV,mission.fireOut];}
   let lastObjHtml='';
   function renderObj(){
     const d=objDone();let cur=d.indexOf(false);
@@ -1051,13 +1075,16 @@
       else callPeople();
     }
     if(e.code==='KeyE'&&mission.phase==='active')interact();
-    if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief')startMission();}
+    if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief'){mission.id===2?startMission2():startMission();}}
   });
   addEventListener('keyup',e=>{keys[e.code]=false;});
   addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
   let locked=false,dragging=false;
   function lockPtr(){try{const p=renderer.domElement.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
-  $('start').addEventListener('click',()=>{$('start').style.display='none';lockPtr();mission.phase='brief';$('brief').style.display='flex';});
+  $('m1').addEventListener('click',()=>{$('pick').style.display='none';mission.id=1;$('brief').style.display='flex';});
+  $('m2').addEventListener('click',()=>{$('pick').style.display='none';mission.id=2;$('brief2').style.display='flex';});
+  $('go2').addEventListener('click',()=>{lockPtr();startMission2();});
+  $('start').addEventListener('click',()=>{$('start').style.display='none';lockPtr();mission.phase='brief';$('pick').style.display='flex';});
   $('go').addEventListener('click',()=>{startMission();lockPtr();});
   $('retry').addEventListener('click',()=>{retry();lockPtr();});
   $('again').addEventListener('click',()=>{try{location.reload();}catch(e){}});
@@ -1123,7 +1150,8 @@
   function retry(){
     const c=mission.cp;
     P.pos.copy(c.pos);P.vy=0;P.climbing=false;P.onGround=false;
-    mission.t=c.t;P.hp=100;P.inv=0;$('hpfill').style.width='100%';$('hpn').textContent='100';
+    mission.t=c.t;P.hp=100;
+    if(mission.id===2){hordeStandDown();mission.wave=0;mission.killed=0;spawnWave();}P.inv=0;$('hpfill').style.width='100%';$('hpn').textContent='100';
 
     const vs=c.vs||victims.map(()=>'trapped');
     let sn=0;
@@ -1138,7 +1166,10 @@
   }
 
   function fail(){mission.phase='failed';$('failcp').textContent='You will restart from the last checkpoint ('+mission.cp.name+').';$('fail').style.display='flex';try{document.exitPointerLock();}catch(e){}}
-  function complete(){mission.phase='complete';$('donetime').textContent='Time taken: '+fmt(mission.t)+' · Checkpoints reached: '+mission.cps;$('done').style.display='flex';try{document.exitPointerLock();}catch(e){}}
+  function complete(){mission.phase='complete';
+    $('donetime').textContent=(mission.id===2
+      ? 'All '+(mission.waves*mission.per)+' put down in '+fmt(mission.t)+' · '+peopleCount2()
+      : 'Time taken: '+fmt(mission.t)+' · Checkpoints reached: '+mission.cps);$('done').style.display='flex';try{document.exitPointerLock();}catch(e){}}
 
   // ================= Looters =================
   const foes=[];      // nothing walks the city now
@@ -1628,6 +1659,62 @@
     $('gun').textContent=GUN.charge+' / '+GUN.max+(GUN.charge<GUN.max?' (recharging)':'');
   }
 
+  // ================= mission 2: clearing the city =================
+  function hordeStanding(){let n=0;for(let i=0;i<horde.n;i++)if(!horde.st[i])n++;return n;}
+  function peopleCount2(){
+    let s=0,l=0;for(const q of PEOPLE){if(q.state==='safe'||q.state==='sheltered')s++;else if(q.state==='lost')l++;}
+    return s+' safe, '+l+' lost';
+  }
+  // put the lot of them out of play, ready to be let in a wave at a time
+  function hordeStandDown(){
+    for(let i=0;i<horde.n;i++){horde.st[i]=2;horde.t[i]=99;horde.y[i]=-500;}
+    horde.alive=0;
+  }
+  function spawnWave(){
+    if(mission.wave>=mission.waves)return;
+    mission.wave++;
+    let want=mission.per,guard=0;
+    for(let i=0;i<horde.n&&want>0&&guard<20000;i++){
+      if(!horde.st[i])continue;                       // already on its feet
+      if(horde.t[i]<90)continue;                      // a body left lying where it fell
+      // walk them in off the edge of the map, on whichever side is clear
+      let placed=false;
+      while(!placed&&guard<20000){
+        guard++;
+        const side=Math.floor(Math.random()*4);
+        const t=(Math.random()*2-1)*140;
+        const x=side===0?-138:side===1?138:t;
+        const z=side===2?-138:side===3?138:t;
+        const gy=groundAt(x,z,1.2);
+        if(gy>0.8||blockedAt(x,z,gy))continue;
+        horde.x[i]=x;horde.z[i]=z;horde.y[i]=gy;
+        horde.a[i]=Math.random()*6.283;horde.ph[i]=Math.random()*6.283;
+        horde.sp[i]=1.35+Math.random()*0.75;
+        horde.st[i]=0;horde.t[i]=0;horde.alive++;
+        placed=true;want--;
+      }
+    }
+    toast('Wave '+mission.wave+' of '+mission.waves+' — '+mission.per+' of them coming in off the edge.',3600);
+    if(mission.wave>1)saveCP('wave '+mission.wave);
+  }
+  function startMission2(){
+    $('brief2').style.display='none';mission.phase='active';mission.id=2;
+    $('mname').textContent='Mission 2 — clear the city';
+    mission.wave=0;mission.killed=0;mission.t=0;
+    hordeStandDown();
+    spawnWave();
+    toast('Clear the city. X fires the cannon, Q is the spear.',5000);
+  }
+  function updateWaves(){
+    if(mission.id!==2||mission.phase!=='active')return;
+    const standing=hordeStanding();
+    mission.killed=mission.wave*mission.per-standing;
+    // spawn first and come back next frame: otherwise the count above is stale
+    // and the mission would finish the instant the last wave walked in
+    if(standing<=5&&mission.wave<mission.waves){spawnWave();return;}
+    if(standing===0&&mission.wave>=mission.waves)complete();
+  }
+
   // ================= Update =================
   const clock=new THREE.Clock();
   const stEl=$('st'),spEl=$('sp'),htEl=$('ht'),flEl=$('fl'),itEl=$('items');
@@ -1948,6 +2035,7 @@
   function updateMission(dt){
     if(mission.phase!=='active')return;
     mission.t+=dt;
+    if(mission.id===2)return;      // clearing the city has its own run of things
     const dx=P.pos.x-BC.x,dz=P.pos.z-BC.z;
     if(Math.hypot(dx,dz)<14)mission.nearBuilding=true;
     const inside=Math.abs(dx)<6.4&&Math.abs(dz)<6.4&&P.pos.y<FLOORS*FH-0.2;
@@ -1963,7 +2051,7 @@
       recount();
       toast('“Thank you, Warrior!” — '+k+' saved. Rescued '+mission.nDel+'/5'+(mission.nDel<NV?' — go back for the others!':''),4000);saveCP('the safe zone ('+mission.nDel+'/5 rescued)');
     }
-    if(mission.delivered&&mission.fireOut)complete();
+    if(mission.id===1&&mission.delivered&&mission.fireOut)complete();
   }
 
   // marker & prompts & HUD
@@ -2079,11 +2167,11 @@
   }
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateHorde(dt);updatePeople(dt);updateCannon(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateHorde(dt);updatePeople(dt);updateCannon(dt);updateMission(dt);updateWaves();
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateHorde(dt);updatePeople(dt);updateCannon(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,GUN,fireCannon,bolts,PEOPLE,updatePeople,callPeople,insideBuilding,peopleLeft:()=>peopleLeft(),peopleCount:()=>({safe:peopleSafe,lost:peopleLost}),horde,hordeKillNear,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateHorde(dt);updatePeople(dt);updateCannon(dt);updateWaves();animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,GUN,fireCannon,bolts,startMission2,spawnWave,hordeStanding,updateWaves,PEOPLE,updatePeople,callPeople,insideBuilding,peopleLeft:()=>peopleLeft(),peopleCount:()=>({safe:peopleSafe,lost:peopleLost}),horde,hordeKillNear,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
