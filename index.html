@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 72: the dead are back, in daylight</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 73: the rail cannon</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; F calls the living to follow you &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; X or right click fires the rail cannon &nbsp; F calls the living to follow you &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Zombies: <span id="horde">—</span><br>People: <span id="ppl">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Cannon: <span id="gun">6 / 6</span><br>Zombies: <span id="horde">—</span><br>People: <span id="ppl">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -704,6 +704,49 @@
   const spearHand=new THREE.Group();spearHand.position.set(0,-0.055,0.035);
   spearHand.rotation.set(2.90,0,0);AR.hand.add(spearHand);
   spearBack.add(spear);
+  // --- the rail cannon: a two-handed thing that fires a bolt straight through a street ---
+  const cannon=new THREE.Group();
+  {
+    const bodyM=M(0x4c5259,0.34,0.85),darkM=M(0x23272c,0.6,0.5),
+          railM=M(0xb9c2cc,0.22,0.95),coilM=M(0x7a6a3c,0.4,0.8);
+    // receiver
+    cannon.add(mesh(new THREE.BoxGeometry(0.105,0.135,0.470),bodyM,0,0,0.04));
+    cannon.add(mesh(new THREE.BoxGeometry(0.120,0.060,0.180),darkM,0,0.085,-0.02));   // top housing
+    // twin rails out the front, with a gap between them
+    for(const sx of [-1,1]){
+      const r=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.016,0.620,10),railM);
+      r.rotation.x=Math.PI/2;r.position.set(sx*0.034,0.012,0.560);cannon.add(r);
+    }
+    // the coils stacked along them
+    for(let k=0;k<5;k++){
+      const c=mesh(new THREE.TorusGeometry(0.055,0.016,8,16),coilM,0,0.012,0.330+k*0.110);
+      c.rotation.y=Math.PI/2;c.rotation.x=Math.PI/2;cannon.add(c);
+    }
+    cannon.add(mesh(new THREE.BoxGeometry(0.092,0.092,0.055),darkM,0,0.012,0.880));    // muzzle block
+    // battery slung underneath, grip and foregrip, stock behind
+    cannon.add(mesh(new THREE.BoxGeometry(0.090,0.105,0.230),darkM,0,-0.112,0.030));
+    cannon.add(mesh(new THREE.BoxGeometry(0.046,0.130,0.052),darkM,0,-0.120,-0.120));  // grip
+    cannon.add(mesh(new THREE.BoxGeometry(0.040,0.115,0.048),darkM,0,-0.110,0.250));   // foregrip
+    cannon.add(mesh(new THREE.BoxGeometry(0.075,0.115,0.210),bodyM,0,-0.010,-0.300));  // stock
+    cannon.add(mesh(new THREE.BoxGeometry(0.085,0.028,0.150),darkM,0,0.070,-0.270));   // cheek rest
+    // the charge window, lit by how much is left in it
+    const glow=new THREE.MeshBasicMaterial({color:0x7fd4ff});
+    for(const sx of [-1,1])cannon.add(mesh(new THREE.BoxGeometry(0.012,0.055,0.130),glow,sx*0.054,-0.112,0.030));
+    cannon.userData.glow=glow;
+  }
+  // slung across his back when he is not using it, in both hands when he is
+  const gunBack=new THREE.Group();gunBack.position.set(0.085,0.16,-0.255);
+  gunBack.rotation.set(0.12,0,0.95);torso.add(gunBack);
+  const gunHand=new THREE.Group();gunHand.position.set(0,-0.075,0.055);
+  gunHand.rotation.set(1.62,0,0);AR.hand.add(gunHand);
+  gunBack.add(cannon);
+  // the bolt it throws, and the flash at the muzzle
+  const boltMat=new THREE.MeshBasicMaterial({color:0xbfe9ff,transparent:true,opacity:0.95,
+                                             blending:THREE.AdditiveBlending,depthWrite:false});
+  const boltGeo=new THREE.CylinderGeometry(0.16,0.16,1,10);
+  const flashMat=new THREE.MeshBasicMaterial({color:0xdff2ff,transparent:true,opacity:0.95,
+                                              blending:THREE.AdditiveBlending,depthWrite:false});
+  const bolts=[];
   // --- legs ---
   function makeLeg(sx){
     const g=new THREE.Group();g.position.set(sx*0.098,HIP,0);body.add(g);
@@ -988,6 +1031,7 @@
     keys[e.code]=true;
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
     if(e.code==='KeyQ'&&!e.repeat&&mission.phase==='active')attackQueued=true;
+    if(e.code==='KeyX'&&!e.repeat)fireCannon();
     if(e.code==='KeyV'&&!e.repeat)recentreCam(true);
     if(!e.repeat&&mission.phase==='active'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD'].includes(e.code)){
       const k=e.code.replace('Key','').replace('Arrow','');
@@ -1023,6 +1067,7 @@
   function look(dx,dy){if(dx||dy)lookIdle=0;camYaw-=dx*0.0035;camPitch=Math.max(-0.4,Math.min(1.2,camPitch+dy*0.0035));}
   addEventListener('mousemove',e=>{if(locked||dragging)look(e.movementX,e.movementY);});
   renderer.domElement.addEventListener('mousedown',e=>{dragging=true;
+    if(e.button===2&&mission.phase==='active'){fireCannon();return;}
     if(mission.phase==='active'&&e.button===0)attackQueued=true;});
   renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
   addEventListener('mouseup',()=>{dragging=false;});
@@ -1520,6 +1565,69 @@
   }
 
 
+  // ================= the rail cannon =================
+  // Six charges in the battery, each one taking eight seconds to come back.
+  // A shot is a line, not a bullet: everything standing in a corridor 1.4 m
+  // wide and 55 m long goes down at once, and he is shoved backwards by it.
+  const GUN={max:6,charge:6,regen:8.0,cd:0,aim:0,range:55,wide:1.4};
+  function fireCannon(){
+    if(GUN.cd>0||GUN.charge<1||P.climbing||mission.phase!=='active')return;
+    GUN.cd=0.85;GUN.charge--;GUN.aim=1.1;
+    const fx=Math.sin(P.face),fz=Math.cos(P.face);
+    const ox=P.pos.x+fx*0.9, oz=P.pos.z+fz*0.9, oy=P.pos.y+1.35;
+    // how far the bolt gets before a wall stops it
+    let len=GUN.range;
+    for(let d=1;d<GUN.range;d+=0.7){
+      if(blockedAt(ox+fx*d,oz+fz*d,P.pos.y)){len=d;break;}
+    }
+    // everything in the corridor
+    let killed=0;
+    for(let i=0;i<horde.n;i++){
+      if(horde.st[i])continue;
+      const dx=horde.x[i]-ox,dz=horde.z[i]-oz;
+      const along=dx*fx+dz*fz;
+      if(along<0||along>len)continue;
+      if(Math.abs(dx*fz-dz*fx)>GUN.wide)continue;
+      if(Math.abs(horde.y[i]-P.pos.y)>2.2)continue;
+      horde.st[i]=1;horde.t[i]=0;horde.alive--;killed++;
+      bloodSpray(horde.x[i],horde.y[i]+1.2,horde.z[i],fx,fz,10,2.0);
+    }
+    // the bolt itself, and the flash
+    const m=new THREE.Mesh(boltGeo,boltMat.clone());
+    m.position.set(ox+fx*len/2,oy,oz+fz*len/2);
+    m.quaternion.setFromUnitVectors(new V3(0,1,0),new V3(fx,0,fz));
+    m.scale.y=len;scene.add(m);bolts.push({m,t:0,kind:'beam'});
+    const fl=new THREE.Mesh(new THREE.SphereGeometry(0.55,10,8),flashMat.clone());
+    fl.position.set(ox+fx*1.1,oy,oz+fz*1.1);scene.add(fl);bolts.push({m:fl,t:0,kind:'flash'});
+    // it kicks hard
+    shake=Math.max(shake,0.55);
+    P.pos.x-=fx*0.35;P.pos.z-=fz*0.35;
+    toast(killed?('The bolt took '+killed+(killed>1?' of them.':' of them.')):'The bolt tore down the street.',1500);
+  }
+  function updateCannon(dt){
+    GUN.cd=Math.max(0,GUN.cd-dt);
+    GUN.aim=Math.max(0,GUN.aim-dt);
+    if(GUN.charge<GUN.max){
+      GUN.regenT=(GUN.regenT||0)+dt;
+      if(GUN.regenT>=GUN.regen){GUN.regenT=0;GUN.charge++;}
+    }else GUN.regenT=0;
+    // the window on the battery dims as it empties
+    const lvl=GUN.charge/GUN.max;
+    cannon.userData.glow.color.setRGB(0.25+lvl*0.25,0.55+lvl*0.28,0.70+lvl*0.30);
+    for(let i=bolts.length-1;i>=0;i--){
+      const b=bolts[i];b.t+=dt;
+      if(b.kind==='beam'){
+        b.m.material.opacity=Math.max(0,0.95-b.t*4.2);
+        const w=1+b.t*5;b.m.scale.x=b.m.scale.z=Math.max(0.05,1.3-b.t*3.4)*w*0.6+0.25;
+      }else{
+        b.m.material.opacity=Math.max(0,0.95-b.t*6.0);
+        b.m.scale.setScalar(1+b.t*7);
+      }
+      if(b.t>0.32){scene.remove(b.m);b.m.material.dispose();bolts.splice(i,1);}
+    }
+    $('gun').textContent=GUN.charge+' / '+GUN.max+(GUN.charge<GUN.max?' (recharging)':'');
+  }
+
   // ================= Update =================
   const clock=new THREE.Clock();
   const stEl=$('st'),spEl=$('sp'),htEl=$('ht'),flEl=$('fl'),itEl=$('items');
@@ -1736,6 +1844,15 @@
     // the spear comes off his back into his hand while he fights, and goes back after
     { const want=(P.atkT>0&&!P.climbing)?spearHand:spearBack;
       if(spear.parent!==want){want.add(spear);spear.position.set(0,0,0);spear.rotation.set(0,0,0);} }
+    // the cannon comes off his back into both hands while he shoots
+    { const want=(GUN.aim>0&&!P.climbing)?gunHand:gunBack;
+      if(cannon.parent!==want){want.add(cannon);cannon.position.set(0,0,0);cannon.rotation.set(0,0,0);} }
+    if(GUN.aim>0&&!P.climbing){
+      const k=Math.min(1,(1.1-GUN.aim)*7), kick=Math.max(0,1-(1.1-GUN.aim)*5);
+      ra=-1.52*k+kick*0.55;re=0.22;
+      la=-1.30*k+kick*0.30;le=0.62;
+      twist=-0.30*k;lean=0.12*k-kick*0.18;
+    }
     if(dip>0&&P.onGround&&!P.climbing){
       lh=rh=-0.62*dip;lk=rk=1.85*dip;lan=ran=-0.95*dip;
       la=ra=-0.85*dip;le=re=1.0*dip;lean=0.42*dip;bob=-0.30*dip;twist=0;}
@@ -1962,11 +2079,11 @@
   }
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateHorde(dt);updatePeople(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateHorde(dt);updatePeople(dt);updateCannon(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateHorde(dt);updatePeople(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,PEOPLE,updatePeople,callPeople,insideBuilding,peopleLeft:()=>peopleLeft(),peopleCount:()=>({safe:peopleSafe,lost:peopleLost}),horde,hordeKillNear,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateHorde(dt);updatePeople(dt);updateCannon(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,GUN,fireCannon,bolts,PEOPLE,updatePeople,callPeople,insideBuilding,peopleLeft:()=>peopleLeft(),peopleCount:()=>({safe:peopleSafe,lost:peopleLost}),horde,hordeKillNear,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
