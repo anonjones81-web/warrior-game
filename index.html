@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 75: quiet city</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 76: it goes through walls</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -115,7 +115,8 @@
   function boxMesh(x0,x1,y0,y1,z0,z1,mat,cast){
     const m=new THREE.Mesh(unit,mat);m.scale.set(x1-x0,y1-y0,z1-z0);m.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
     if(cast){m.castShadow=true;m.receiveShadow=true;}scene.add(m);return m;}
-  function solid(x0,x1,y0,y1,z0,z1,mat,cast){boxMesh(x0,x1,y0,y1,z0,z1,mat,cast!==false);return addCollider(x0,x1,y0,y1,z0,z1);}
+  function solid(x0,x1,y0,y1,z0,z1,mat,cast){const m=boxMesh(x0,x1,y0,y1,z0,z1,mat,cast!==false);
+    const c=addCollider(x0,x1,y0,y1,z0,z1);c.mesh=m;c.mat=mat;c.cast=cast!==false;return c;}
 
   // ---------- helpers for procedural textures ----------
   const maxAniso=renderer.capabilities.getMaxAnisotropy?Math.min(8,renderer.capabilities.getMaxAnisotropy()):1;
@@ -292,7 +293,8 @@
   }
   function wbox(x0,x1,y0,y1,z0,z1,mats){
     const m=new THREE.Mesh(unit,mats);m.scale.set(x1-x0,y1-y0,z1-z0);m.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
-    m.castShadow=true;m.receiveShadow=true;scene.add(m);addCollider(x0,x1,y0,y1,z0,z1);return m;}
+    m.castShadow=true;m.receiveShadow=true;scene.add(m);
+    const c=addCollider(x0,x1,y0,y1,z0,z1);c.mesh=m;c.mat=mats;c.cast=true;return m;}
   const WT=0.45,DW=1.5,DH=2.6,SW=3.4,SD=6.6;
   // floors, roof slab and stairs inside a hollow building
   // lit windows and lamp glow, so the city is not a black mass
@@ -1139,6 +1141,64 @@
     $('hpfill').style.width=P.hp+'%';$('hpn').textContent=P.hp;
     if(P.hp<=0){toast('You were beaten back.',2500);fail();}
   }
+  // ================= blowing holes in things =================
+  // A solid is one box with one mesh. To put a hole through it we throw the box
+  // away and build back the parts of it the hole missed — up to four pieces, each
+  // a solid of its own — so the hole is real: you can walk and fly through it.
+  const rubble=[];
+  const rubbleGeo=new THREE.BoxGeometry(1,1,1);
+  function spawnRubble(x,y,z,r,mat,n){
+    for(let i=0;i<n;i++){
+      const sc=0.22+Math.random()*0.55;
+      const m=new THREE.Mesh(rubbleGeo,mat);
+      m.scale.set(sc,sc*(0.4+Math.random()),sc*(0.5+Math.random()*0.8));
+      m.position.set(x+(Math.random()-0.5)*r*1.6,y+(Math.random()-0.5)*r*1.6,z+(Math.random()-0.5)*r*1.6);
+      m.rotation.set(Math.random()*6.3,Math.random()*6.3,Math.random()*6.3);
+      m.castShadow=true;scene.add(m);
+      rubble.push({m,t:0,v:new V3((Math.random()-0.5)*9,2+Math.random()*7,(Math.random()-0.5)*9),
+                   s:new V3((Math.random()-0.5)*9,(Math.random()-0.5)*9,(Math.random()-0.5)*9)});
+    }
+    while(rubble.length>420){const o=rubble.shift();scene.remove(o.m);}
+  }
+  function updateRubble(dt){
+    for(let i=rubble.length-1;i>=0;i--){
+      const q=rubble[i];q.t+=dt;q.v.y-=20*dt;
+      q.m.position.addScaledVector(q.v,dt);
+      q.m.rotation.x+=q.s.x*dt;q.m.rotation.y+=q.s.y*dt;q.m.rotation.z+=q.s.z*dt;
+      const gy=groundAt(q.m.position.x,q.m.position.z,q.m.position.y+0.3);
+      if(q.m.position.y<=gy+0.05&&q.v.y<0){q.m.position.y=gy+0.05;q.v.multiplyScalar(0.28);q.v.y=Math.abs(q.v.y)*0.3;
+        q.s.multiplyScalar(0.6);}
+      if(q.t>9){const f=Math.max(0,1-(q.t-9)/2);q.m.scale.multiplyScalar(0.985);
+        if(q.t>11){scene.remove(q.m);rubble.splice(i,1);}}
+    }
+  }
+  // the pieces of a box that a ball-shaped hole leaves behind
+  function blastHole(c,hx,hy,hz,r){
+    if(!c.mesh||!c.alive)return false;
+    if(c.y1<0.55)return false;                       // leave the road and the pavements alone
+    const parts=[];
+    const push=(x0,x1,y0,y1,z0,z1)=>{
+      if(x1-x0>0.12&&y1-y0>0.12&&z1-z0>0.12)parts.push([x0,x1,y0,y1,z0,z1]);
+    };
+    // cut in y first, then in x, then what is left in z
+    const by0=Math.max(c.y0,hy-r), by1=Math.min(c.y1,hy+r);
+    push(c.x0,c.x1,c.y0,by0,c.z0,c.z1);
+    push(c.x0,c.x1,by1,c.y1,c.z0,c.z1);
+    const bx0=Math.max(c.x0,hx-r), bx1=Math.min(c.x1,hx+r);
+    push(c.x0,bx0,by0,by1,c.z0,c.z1);
+    push(bx1,c.x1,by0,by1,c.z0,c.z1);
+    const bz0=Math.max(c.z0,hz-r), bz1=Math.min(c.z1,hz+r);
+    push(bx0,bx1,by0,by1,c.z0,bz0);
+    push(bx0,bx1,by0,by1,bz1,c.z1);
+    // the old box goes, whatever is left of it comes back as new ones
+    c.alive=false;
+    scene.remove(c.mesh);
+    const mat=c.mat,cast=c.cast!==false;
+    for(const p of parts)solid(p[0],p[1],p[2],p[3],p[4],p[5],mat,cast);
+    spawnRubble(hx,hy,hz,r,Array.isArray(mat)?mat[0]:mat,14);
+    return true;
+  }
+
   // ================= the rail cannon =================
   // Six charges in the battery, each one taking eight seconds to come back.
   // A shot is a line, not a bullet: everything standing in a corridor 1.4 m
@@ -1149,11 +1209,26 @@
     GUN.cd=0.85;GUN.charge--;GUN.aim=1.1;
     const fx=Math.sin(P.face),fz=Math.cos(P.face);
     const ox=P.pos.x+fx*0.9, oz=P.pos.z+fz*0.9, oy=P.pos.y+1.35;
-    // how far the bolt gets before a wall stops it
-    let len=GUN.range;
-    for(let d=1;d<GUN.range;d+=0.7){
-      if(blockedAt(ox+fx*d,oz+fz*d,P.pos.y)){len=d;break;}
+    // it does not stop at a wall any more: it goes through, and takes a piece
+    // of each one with it. Three solids a shot, so a building comes down over
+    // several rather than vanishing in one.
+    const HOLE=2.6, MAXW=3;
+    let len=GUN.range, hit=0;
+    const done=[];
+    for(let d=1;d<GUN.range&&hit<MAXW;d+=0.5){
+      const sx2=ox+fx*d, sz2=oz+fz*d, sy2=oy;
+      const L=near(sx2,sz2);
+      for(let k=0;k<L.length;k++){
+        const c=L[k];
+        if(!c.alive||!c.mesh||done.indexOf(c)>=0)continue;
+        if(sx2<c.x0-0.1||sx2>c.x1+0.1||sz2<c.z0-0.1||sz2>c.z1+0.1)continue;
+        if(sy2<c.y0-0.1||sy2>c.y1+0.1)continue;
+        done.push(c);
+        if(blastHole(c,sx2,sy2,sz2,HOLE)){hit++;shake=Math.max(shake,0.7);}
+        if(hit>=MAXW)break;
+      }
     }
+    if(hit)len=GUN.range;
     // the bolt itself, and the flash
     const m=new THREE.Mesh(boltGeo,boltMat.clone());
     m.position.set(ox+fx*len/2,oy,oz+fz*len/2);
@@ -1164,9 +1239,10 @@
     // it kicks hard
     shake=Math.max(shake,0.55);
     P.pos.x-=fx*0.35;P.pos.z-=fz*0.35;
-    toast('The bolt tore down the street.',1500);
+    toast(hit?('The bolt punched through '+hit+(hit>1?' walls.':' wall.')):'The bolt tore down the street.',1600);
   }
   function updateCannon(dt){
+    updateRubble(dt);
     GUN.cd=Math.max(0,GUN.cd-dt);
     GUN.aim=Math.max(0,GUN.aim-dt);
     if(GUN.charge<GUN.max){
@@ -1629,7 +1705,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateCannon(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,GUN,fireCannon,bolts,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateCannon(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,GUN,fireCannon,bolts,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
