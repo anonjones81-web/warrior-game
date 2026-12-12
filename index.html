@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 90: real sky light</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 91: a face, no helmet</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -759,58 +759,80 @@
   { const cl=mesh(new THREE.SphereGeometry(0.172,20,12,0,Math.PI*2,0,Math.PI*0.5),suit2,0,0.508,-0.02,1.08,0.46,0.86);
     cl.castShadow=true;torso.add(cl); }                                      // short shoulder cloak
   // --- neck + head ---
-  { const n=seg(0.055,0.068,0.105,maskM);n.position.y=0.655;torso.add(n); }
+  { const n=seg(0.055,0.070,0.115,skin);n.position.y=0.660;torso.add(n); }
   const head=new THREE.Group();head.position.y=SHO-HIP+0.175;torso.add(head);
-  head.add(ball(0.102,maskM,0,0,-0.004,0.92,1.14,0.98));                      // skull, under the mask
-  head.add(ball(0.090,maskM,0,-0.076,0.012,0.78,0.60,0.84));                 // jaw, wrapped
-  // --- a full steel helm: no face, one slit, one ridge down the middle ---
+  // --- a face: skull, jaw, nose, mouth, eyes, ears ---
+  // Built the way a head is actually shaped, not as a box: a cranium that is
+  // widest behind the ears, cheekbones set high, a jaw that tapers to the chin,
+  // and a brow that overhangs the eyes a little, which is most of what makes a
+  // face read as a face.
   const visorM=new THREE.MeshStandardMaterial({color:0x0c0e11,roughness:0.5,metalness:0.3}),
         ridgeM=new THREE.MeshStandardMaterial({color:0x5b626b,roughness:0.34,metalness:0.45}),
-        glowM=new THREE.MeshBasicMaterial({color:0x9fd2ff});
+        glowM=new THREE.MeshBasicMaterial({color:0x9fd2ff}),
+        hairM=M(0x2a1f17,0.92,0),
+        stubbleM=M(0x6d5a44,0.95,0);
   {
-    // the dome, taller than a head and closed all round
-    head.add(ball(0.118,maskM,0,0.012,-0.004,0.96,1.18,1.02));
-    // the face plate, swept forward to a shallow point
-    head.add(ball(0.106,maskM,0,-0.012,0.030,0.94,1.12,1.10));
-    head.add(mesh(new THREE.BoxGeometry(0.118,0.150,0.070),maskM,0,-0.052,0.058));   // the chin of the helm
-    head.add(ball(0.072,maskM,0,-0.090,0.040,1.08,0.62,1.00));                       // its lower edge
-    // the line down the middle: a raised ridge from crown to chin
-    for(const [y,z,h,w] of [[0.098,0.070,0.055,0.030],[0.050,0.126,0.062,0.028],
-                            [-0.006,0.152,0.062,0.026],[-0.060,0.142,0.060,0.024],
-                            [-0.102,0.108,0.050,0.022]]){
-      const r=mesh(new THREE.BoxGeometry(w,h,0.030),ridgeM,0,y,z);
-      r.rotation.x=(0.098-y)*1.1;head.add(r);
-    }
-    head.add(ball(0.022,ridgeM,0,0.126,0.026,1.0,0.9,1.5));                          // the ridge's crest
-    // the visor slit, and a dull blue light behind it
-    head.add(mesh(new THREE.BoxGeometry(0.168,0.030,0.040),visorM,0,0.006,0.140));
-    for(const sx of [-1,1])head.add(mesh(new THREE.BoxGeometry(0.058,0.011,0.014),glowM,sx*0.046,0.006,0.161));
-    // the brow above it, and the breath holes below
-    head.add(mesh(new THREE.BoxGeometry(0.182,0.030,0.046),maskM,0,0.036,0.136));
-    for(let k=-2;k<=2;k++)head.add(mesh(new THREE.BoxGeometry(0.013,0.013,0.016),visorM,k*0.024,-0.054,0.143));
-    // cheek plates and the back of the skull
+    head.add(ball(0.097,skin,0,0.010,-0.010,0.90,1.20,1.00));            // cranium
+    head.add(ball(0.086,skin,0,0.004,-0.046,0.94,1.06,0.88));            // back of the skull
+    // brow and temples
+    head.add(ball(0.082,skin,0,0.036,0.026,0.98,0.58,0.98));
+    for(const sx of [-1,1])head.add(ball(0.046,skin,sx*0.070,0.030,0.010,0.74,1.10,0.98));
+    // cheekbones, set high and wide
+    for(const sx of [-1,1])head.add(ball(0.036,skin,sx*0.050,-0.010,0.044,0.80,0.66,0.86));
+    // the jaw, tapering forward to the chin
+    head.add(ball(0.074,skin2,0,-0.052,0.014,0.82,0.66,0.88));
+    head.add(ball(0.036,skin2,0,-0.080,0.052,0.76,0.70,0.80));           // chin
+    for(const sx of [-1,1])head.add(ball(0.032,skin2,sx*0.054,-0.044,0.020,0.70,0.88,0.86));  // jaw corners
+    // a day or two of stubble along the jaw, so it is not a smooth doll
+    head.add(ball(0.066,stubbleM,0,-0.058,0.022,0.80,0.44,0.86));
+    // the nose: bridge, tip, nostrils
+    { const br=seg(0.0072,0.0135,0.056,skin);br.position.set(0,0.028,0.0765);
+      br.rotation.x=-0.26;br.scale.z=0.80;head.add(br); }
+    head.add(ball(0.0122,skin,0,-0.024,0.0845,1.02,0.84,0.98));            // tip
+    for(const sx of [-1,1])head.add(ball(0.0082,skin,sx*0.0128,-0.0265,0.0775,0.92,0.76,0.86));
+    // the mouth: an upper and a lower lip, slightly parted
+    head.add(ball(0.0185,lip,0,-0.048,0.0695,1.22,0.26,0.52));
+    head.add(ball(0.0178,lip,0,-0.0565,0.0688,1.16,0.25,0.50));
+    // the eyes, set back under the brow
     for(const sx of [-1,1]){
-      head.add(ball(0.048,maskM,sx*0.098,-0.016,0.018,0.60,1.25,1.15));
-      head.add(mesh(new THREE.BoxGeometry(0.022,0.070,0.062),maskM2,sx*0.108,-0.040,0.030)); // hinge
+      head.add(ball(0.0132,sclera,sx*0.032,0.008,0.070,1.0,0.86,1.0));
+      head.add(ball(0.0062,iris,sx*0.033,0.007,0.0785,1.0,1.0,0.7));
+      head.add(ball(0.0029,pupil,sx*0.033,0.007,0.0815,1.0,1.0,0.7));
+      // lids above and below, so it is an eye in a socket and not a ball stuck on
+      head.add(ball(0.0168,skin,sx*0.032,0.0175,0.0665,1.04,0.52,1.0));
+      head.add(ball(0.0150,skin2,sx*0.032,-0.0025,0.0675,1.02,0.42,0.98));
+      // the brow
+      const br=mesh(new THREE.BoxGeometry(0.032,0.0075,0.011),brow,sx*0.033,0.0285,0.0745);
+      br.rotation.z=sx*0.14;head.add(br);
     }
-    head.add(ball(0.112,maskM,0,0.004,-0.062,0.98,1.10,0.92));
-    // the neck guard flaring out at the back
-    { const nk=mesh(new THREE.SphereGeometry(0.120,18,10,0,Math.PI*2,Math.PI*0.45,Math.PI*0.35),maskM,0,-0.062,-0.030);
-      nk.scale.set(1.06,1.5,1.0);head.add(nk); }
+    // ears
+    for(const sx of [-1,1]){
+      head.add(ball(0.025,skin,sx*0.086,-0.008,-0.008,0.36,1.20,0.86));
+      head.add(ball(0.014,skin2,sx*0.089,-0.011,-0.004,0.30,0.90,0.66));
+    }
+    // hair: cropped, sitting on the crown and down the back of the neck
+    head.add(ball(0.101,hairM,0,0.028,-0.020,0.93,1.06,1.00));
+    head.add(ball(0.089,hairM,0,-0.004,-0.058,0.92,0.96,0.78));
+    for(const sx of [-1,1])head.add(ball(0.040,hairM,sx*0.072,0.014,-0.026,0.54,1.10,1.02));
   }
-  // --- the torch: a lamp on the side of the helm, and the beam it throws ---
+  // --- the torch: a lamp on a headband, and the beam it throws ---
   const torch={on:true};
   {
     const caseM=M(0x6a7076,0.35,0.85),ringM=M(0xb9c2cc,0.25,0.95),
           lensM=new THREE.MeshBasicMaterial({color:0xfff3d2});
-    const t=new THREE.Group();t.position.set(0.112,0.040,0.020);t.rotation.y=-0.06;head.add(t);
-    t.add(new THREE.Mesh(new THREE.CylinderGeometry(0.044,0.040,0.125,12),caseM));
+    // a head torch on an elastic band, sitting above the brow
+    { const strapM=M(0x24282c,0.95,0);
+      const band=new THREE.Mesh(new THREE.TorusGeometry(0.098,0.0095,6,22),strapM);
+      band.rotation.x=Math.PI/2;band.position.set(0,0.058,-0.008);band.scale.set(0.94,1.0,1.0);
+      band.castShadow=true;head.add(band); }
+    const t=new THREE.Group();t.position.set(0,0.058,0.062);head.add(t);
+    t.add(new THREE.Mesh(new THREE.CylinderGeometry(0.021,0.019,0.054,12),caseM));
     t.children[0].rotation.x=Math.PI/2;
-    { const bez=new THREE.Mesh(new THREE.CylinderGeometry(0.050,0.044,0.030,12),ringM);
-      bez.rotation.x=Math.PI/2;bez.position.z=0.072;t.add(bez); }
-    const lens=new THREE.Mesh(new THREE.CircleGeometry(0.040,14),lensM);
-    lens.position.z=0.088;t.add(lens);
-    t.add(mesh(new THREE.BoxGeometry(0.030,0.052,0.070),caseM,-0.030,-0.020,-0.010));  // mount
+    { const bez=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.021,0.014,12),ringM);
+      bez.rotation.x=Math.PI/2;bez.position.z=0.031;t.add(bez); }
+    const lens=new THREE.Mesh(new THREE.CircleGeometry(0.019,14),lensM);
+    lens.position.z=0.039;t.add(lens);
+    t.add(mesh(new THREE.BoxGeometry(0.044,0.030,0.020),caseM,0,-0.002,-0.026));  // the bracket on the band
     t.traverse(o=>{if(o.isMesh&&o.material!==lensM)o.castShadow=true;});
     torch.lens=lens;torch.lensM=lensM;torch.grp=t;
     // the beam: a long soft cone, drawn additively so it reads as light not plastic
