@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 92: skin, eyes, hair</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 93: one-piece face</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -759,20 +759,20 @@
           return new THREE.MeshStandardMaterial({map:mkTex(c),roughness:0.26,metalness:0});})(),
         iris=(()=>{      // fibres running out from the pupil, and a dark ring round the edge
           const c=cvs(128,128),g=c.getContext('2d');
-          g.fillStyle='#2d4a38';g.fillRect(0,0,128,128);
+          g.fillStyle='#24382c';g.fillRect(0,0,128,128);
           for(let i=0;i<260;i++){
             const a=rr()*6.283,r0=16+rr()*10,r1=52+rr()*10;
-            g.strokeStyle='rgba('+(70+rr()*110|0)+','+(104+rr()*90|0)+','+(66+rr()*70|0)+','+(0.18+rr()*0.5).toFixed(2)+')';
+            g.strokeStyle='rgba('+(46+rr()*74|0)+','+(66+rr()*62|0)+','+(44+rr()*48|0)+','+(0.10+rr()*0.26).toFixed(2)+')';
             g.lineWidth=0.7+rr()*1.7;g.beginPath();
             g.moveTo(64+Math.cos(a)*r0,64+Math.sin(a)*r0);
             g.lineTo(64+Math.cos(a)*r1,64+Math.sin(a)*r1);g.stroke();
           }
-          g.strokeStyle='rgba(14,20,16,0.88)';g.lineWidth=11;
+          g.strokeStyle='rgba(10,14,11,0.95)';g.lineWidth=15;
           g.beginPath();g.arc(64,64,57,0,6.283);g.stroke();
           return new THREE.MeshStandardMaterial({map:mkTex(c),roughness:0.22,metalness:0});})(),
         pupil=M(0x05060a,0.14,0),
-        corneaM=new THREE.MeshPhysicalMaterial({color:0xffffff,transparent:true,opacity:0.30,
-          roughness:0.02,metalness:0,envMapIntensity:2.4}),
+        corneaM=new THREE.MeshPhysicalMaterial({color:0xffffff,transparent:true,opacity:0.085,
+          roughness:0.015,metalness:0,envMapIntensity:3.2,depthWrite:false}),
         brow=M(0x3a2a1c,0.95,0),
         maskM=new THREE.MeshStandardMaterial({map:texMask,roughness:0.30,metalness:0.84}),
         maskM2=M(0x4a4f56,0.5,0.3),lip=M(0x9a6a56,0.8,0),skin2=M(0x7d6447,0.95,0);
@@ -817,77 +817,141 @@
   { const cl=mesh(new THREE.SphereGeometry(0.172,20,12,0,Math.PI*2,0,Math.PI*0.5),suit2,0,0.508,-0.02,1.08,0.46,0.86);
     cl.castShadow=true;torso.add(cl); }                                      // short shoulder cloak
   // --- neck + head ---
-  { const n=seg(0.055,0.070,0.115,skin);n.position.y=0.660;torso.add(n); }
   const head=new THREE.Group();head.position.y=SHO-HIP+0.175;torso.add(head);
-  // --- a face: skull, jaw, nose, mouth, eyes, ears ---
-  // Built the way a head is actually shaped, not as a box: a cranium that is
-  // widest behind the ears, cheekbones set high, a jaw that tapers to the chin,
-  // and a brow that overhangs the eyes a little, which is most of what makes a
-  // face read as a face.
+  // --- a face built as ONE surface ---
+  // The old head was a pile of separate balls, which is why it looked bubbled:
+  // every ball showed its own edge. This takes a single sphere of 96x72 points
+  // and pushes each point in or out by how far it sits from the brow, the nose,
+  // the eye sockets, the cheekbones, the lips, the chin and the jaw. The result
+  // is one continuous skin with no seams anywhere on it.
   const visorM=new THREE.MeshStandardMaterial({color:0x0c0e11,roughness:0.5,metalness:0.3}),
         ridgeM=new THREE.MeshStandardMaterial({color:0x5b626b,roughness:0.34,metalness:0.45}),
         glowM=new THREE.MeshBasicMaterial({color:0x9fd2ff}),
-        hairM=M(0x2a1f17,0.92,0),
-        stubbleM=M(0x6d5a44,0.95,0);
+        hairM=M(0x2a1f17,0.92,0);
   {
-    head.add(ball(0.097,skin,0,0.010,-0.010,0.90,1.20,1.00));            // cranium
-    head.add(ball(0.086,skin,0,0.004,-0.046,0.94,1.06,0.88));            // back of the skull
-    // brow and temples
-    head.add(ball(0.082,skin,0,0.036,0.026,0.98,0.58,0.98));
-    for(const sx of [-1,1])head.add(ball(0.046,skin,sx*0.070,0.030,0.010,0.74,1.10,0.98));
-    // cheekbones, set high and wide
-    for(const sx of [-1,1])head.add(ball(0.036,skin,sx*0.050,-0.010,0.044,0.80,0.66,0.86));
-    // the jaw, tapering forward to the chin
-    head.add(ball(0.070,skin2,0,-0.046,0.016,0.76,0.60,0.84));
-    head.add(ball(0.028,skin2,0,-0.074,0.050,0.72,0.62,0.70));           // chin
-    for(const sx of [-1,1])head.add(ball(0.024,skin2,sx*0.050,-0.032,0.012,0.58,0.80,0.74));  // jaw corners
-    // a day or two of stubble along the jaw, so it is not a smooth doll
-    head.add(ball(0.060,stubbleM,0,-0.050,0.024,0.74,0.38,0.80));
-    // the nose: bridge, tip, nostrils
-    { const br=seg(0.0072,0.0135,0.056,skin);br.position.set(0,0.028,0.0765);
-      br.rotation.x=-0.26;br.scale.z=0.80;head.add(br); }
-    head.add(ball(0.0122,skin,0,-0.024,0.0845,1.02,0.84,0.98));            // tip
-    for(const sx of [-1,1])head.add(ball(0.0082,skin,sx*0.0128,-0.0265,0.0775,0.92,0.76,0.86));
-    // the mouth: an upper and a lower lip, slightly parted
-    head.add(ball(0.0185,lip,0,-0.048,0.0695,1.22,0.26,0.52));
-    head.add(ball(0.0178,lip,0,-0.0565,0.0688,1.16,0.25,0.50));
-    // the eyes, set back under the brow
-    for(const sx of [-1,1]){
-      head.add(ball(0.0132,sclera,sx*0.032,0.008,0.070,1.0,0.86,1.0));
-      head.add(ball(0.0062,iris,sx*0.033,0.007,0.0785,1.0,1.0,0.7));
-      head.add(ball(0.0029,pupil,sx*0.033,0.007,0.0815,1.0,1.0,0.7));
-      head.add(ball(0.0138,corneaM,sx*0.032,0.008,0.0706,1.0,0.88,1.06));   // the wet surface
-      // lids above and below, so it is an eye in a socket and not a ball stuck on
-      head.add(ball(0.0168,skin,sx*0.032,0.0175,0.0665,1.04,0.52,1.0));
-      head.add(ball(0.0150,skin2,sx*0.032,-0.0025,0.0675,1.02,0.42,0.98));
+    const sstep=(a,b,t)=>{const u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u);};
+    const gss=(d,s)=>Math.exp(-(d*d)/(s*s));
+    const S=0.098;                                   // the head's overall size
+    const geo=new THREE.SphereGeometry(1,96,72);
+    const pos=geo.attributes.position, v=new THREE.Vector3();
+    for(let i=0;i<pos.count;i++){
+      v.fromBufferAttribute(pos,i);
+      const x=v.x,y=v.y,z=v.z;
+      const front=Math.max(0,z);                     // 0 at the back, 1 at the face
+      const low=sstep(0.02,-0.88,y);                 // 0 at the brow, 1 under the chin
+      const up=sstep(0.0,0.9,y);
+      // --- the skull itself ---
+      let sx=0.845, sy=1.085, sz=0.975;
+      sx*=1-0.355*low*low;                           // the jaw narrows under the cheekbones
+      sz*=1-0.085*low;
+      sx*=1+0.055*sstep(0.1,-0.7,z)*(1-low);         // widest just behind the ears
+      sy*=1-0.055*sstep(0.2,1.0,y)*front;            // the forehead slopes back a little
+      sz*=1-0.075*sstep(-0.1,-0.9,z);                // the back of the head is not a ball
+      let px=x*sx, py=y*sy, pz=z*sz;
+      // --- features, each a soft push along the face's normal ---
+      const ax=Math.abs(x);
+      let dz=0, dx=0, dy=0;
+      // brow ridge, heavier over the outer third
+      dz+=0.052*gss(y-0.235,0.13)*gss(ax-0.26,0.30)*front;
+      // the eye sockets, set back under it
+      const sock=gss(ax-0.315,0.155)*gss(y-0.055,0.125)*sstep(0.35,0.80,z);
+      dz-=0.090*sock;
+      // the nose: bridge, then tip, then the wings either side of it
+      const mid=gss(x,0.075);
+      dz+=0.105*mid*gss(y-0.125,0.175)*sstep(0.30,0.70,z);          // bridge
+      dz+=0.150*gss(x,0.090)*gss(y+0.105,0.090)*sstep(0.30,0.65,z); // tip
+      dz+=0.052*gss(ax-0.115,0.065)*gss(y+0.140,0.072)*sstep(0.3,0.65,z);
+      dy-=0.030*gss(x,0.105)*gss(y+0.175,0.070)*front;              // the underside of it
+      // cheekbones, high and to the side
+      dz+=0.058*gss(ax-0.455,0.185)*gss(y+0.040,0.150)*sstep(0.0,0.6,z);
+      dx+=0.040*gss(ax-0.520,0.170)*gss(y+0.030,0.165)*Math.sign(x||1);
+      // the hollow of the cheek below it
+      dz-=0.038*gss(ax-0.380,0.150)*gss(y+0.300,0.130)*front;
+      // the mouth: a crease, then the two lips
+      dz-=0.030*gss(y+0.345,0.038)*gss(ax,0.230)*sstep(0.35,0.75,z);
+      dz+=0.030*gss(y+0.300,0.055)*gss(ax,0.215)*sstep(0.35,0.75,z);
+      dz+=0.028*gss(y+0.398,0.062)*gss(ax,0.195)*sstep(0.35,0.75,z);
+      // the chin, and the crease above it
+      dz+=0.062*gss(y+0.620,0.135)*gss(ax,0.185)*sstep(0.2,0.7,z);
+      dz-=0.022*gss(y+0.505,0.050)*gss(ax,0.165)*front;
+      // the line of the jaw, back to the ear
+      dx+=0.046*gss(ax-0.520,0.165)*gss(y+0.500,0.150)*Math.sign(x||1);
+      dy-=0.028*gss(ax-0.300,0.260)*gss(y+0.760,0.170);
+      // temples, slightly hollow
+      dx-=0.030*gss(ax-0.560,0.150)*gss(y-0.260,0.160)*Math.sign(x||1);
+      px+=dx+x*0.0*dz; py+=dy; pz+=dz;
+      pos.setXYZ(i,px*S,py*S,pz*S);
+    }
+    geo.computeVertexNormals();
+    // Where exactly did the skin end up? Measure it, rather than guessing, so the
+    // eyes, brows and lips sit ON the face instead of inside it.
+    const surfZ=(tx,ty)=>{
+      let best=-1e9,bd=1e9;
+      for(let i=0;i<pos.count;i++){
+        const vz=pos.getZ(i);if(vz<=0)continue;
+        const d=(pos.getX(i)-tx)**2+(pos.getY(i)-ty)**2;
+        if(d<bd){bd=d;best=vz;}
+      }
+      return best;
+    };
+    const headMesh=new THREE.Mesh(geo,skin);
+    headMesh.castShadow=true;headMesh.receiveShadow=true;
+    head.add(headMesh);
+    // the neck, blended into the jaw
+    { const nk=new THREE.Mesh(new THREE.CylinderGeometry(0.052*1.0,0.062,0.085,28),skin);
+      nk.position.set(0,-0.108*1.0,-0.012);nk.castShadow=true;head.add(nk); }
+    // --- ears, set against the skull ---
+    for(const sx2 of [-1,1]){
+      const e=new THREE.Mesh(new THREE.SphereGeometry(0.030,20,16),skin);
+      e.scale.set(0.30,1.10,0.72);e.position.set(sx2*0.079,-0.008,-0.012);
+      e.rotation.y=sx2*0.26;e.rotation.z=sx2*0.10;e.castShadow=true;head.add(e);
+      const h=new THREE.Mesh(new THREE.SphereGeometry(0.018,16,12),skin2);
+      h.scale.set(0.26,0.92,0.60);h.position.set(sx2*0.083,-0.010,-0.006);head.add(h);
+    }
+    // --- the eyes, sitting down in the sockets the displacement carved ---
+    for(const sx2 of [-1,1]){
+      const ex=sx2*0.0315, ey=0.0055, ez=surfZ(ex,ey)-0.0098;
+      head.add(ball(0.0152,sclera,ex,ey,ez,1.0,0.94,1.0));
+      head.add(ball(0.0070,iris,ex*1.02,ey,ez+0.0104,1.0,1.0,1.02));
+      head.add(ball(0.0035,pupil,ex*1.02,ey,ez+0.0148,1.0,1.0,0.90));
+      head.add(ball(0.0162,corneaM,ex,ey,ez+0.0020,1.0,0.96,1.20));
+      // lids, cut from the same skin so they sit flush
+      const ul=new THREE.Mesh(new THREE.SphereGeometry(0.0168,20,14),skin);
+      ul.scale.set(1.22,0.60,1.06);ul.position.set(ex,ey+0.0118,ez-0.0024);head.add(ul);
+      const ll=new THREE.Mesh(new THREE.SphereGeometry(0.0162,20,14),skin);
+      ll.scale.set(1.14,0.46,1.02);ll.position.set(ex,ey-0.0122,ez-0.0026);head.add(ll);
+      // lashes along the upper lid
+      const la=new THREE.Mesh(new THREE.SphereGeometry(0.0156,18,10),brow);
+      la.scale.set(1.16,0.16,1.04);la.position.set(ex,ey+0.0152,ez-0.0006);head.add(la);
       // the brow
-      const br=mesh(new THREE.BoxGeometry(0.032,0.0075,0.011),brow,sx*0.033,0.0285,0.0745);
-      br.rotation.z=sx*0.14;head.add(br);
+      const br=new THREE.Mesh(new THREE.SphereGeometry(0.019,18,12),brow);
+      br.scale.set(1.15,0.20,0.50);br.position.set(sx2*0.034,0.0285,surfZ(sx2*0.034,0.0285)-0.0055);
+      br.rotation.z=sx2*0.16;head.add(br);
     }
-    // ears
-    for(const sx of [-1,1]){
-      head.add(ball(0.025,skin,sx*0.086,-0.008,-0.008,0.36,1.20,0.86));
-      head.add(ball(0.014,skin2,sx*0.089,-0.011,-0.004,0.30,0.90,0.66));
+    // --- the lips get their own colour over the shape already there ---
+    for(const [yy,sc,fl] of [[-0.0300,0.0205,0.26],[-0.0390,0.0192,0.23]]){
+      const l=new THREE.Mesh(new THREE.SphereGeometry(sc,24,14),lip);
+      l.scale.set(1.38,fl,0.115);l.position.set(0,yy,surfZ(0,yy)-sc*0.075);head.add(l);
     }
-    // hair: cropped, sitting on the crown and down the back of the neck
-    head.add(ball(0.101,hairM,0,0.028,-0.020,0.93,1.06,1.00));
-    head.add(ball(0.089,hairM,0,-0.004,-0.058,0.92,0.96,0.78));
-    for(const sx of [-1,1])head.add(ball(0.040,hairM,sx*0.072,0.014,-0.026,0.54,1.10,1.02));
-    // clumps laid over the top, so it has a surface instead of being one smooth lump
-    for(let i=0;i<30;i++){
-      const a=(i/30)*6.283, t=0.30+((i*7)%11)/11*0.68;
-      const rx=Math.cos(a)*0.080*t, rz=Math.sin(a)*0.084*t-0.022;
-      if(rz>0.034)continue;                       // nothing across the forehead
-      const y=0.058+0.046*(1-t)-((i*5)%7)/7*0.014;
-      const cl=ball(0.017+((i*3)%5)/5*0.010,hairM,rx,y,rz,1.0,0.50+((i*11)%6)/6*0.26,1.20);
-      cl.rotation.y=a;cl.rotation.z=(((i*13)%9)/9-0.5)*0.45;head.add(cl);
+    // --- hair: a close crop over the crown and down the back ---
+    const hairGeo=new THREE.SphereGeometry(1,64,48);
+    { const hp=hairGeo.attributes.position,hv=new THREE.Vector3();
+      for(let i=0;i<hp.count;i++){
+        hv.fromBufferAttribute(hp,i);
+        const x=hv.x,y=hv.y,z=hv.z;
+        let r=1+0.055*Math.sin(x*26)*Math.sin(z*22)+0.035*Math.sin(y*30+x*12);
+        // it stops at the hairline and in front of the ears
+        const keep=sstep(0.08,0.34,y)+sstep(0.0,-0.55,z);
+        r*=0.80+0.26*Math.min(1,keep);
+        hp.setXYZ(i,x*r,y*r,z*r);
+      }
+      hairGeo.computeVertexNormals();
     }
-    // the hairline itself, a shallow arc well above the brow
-    for(let i=0;i<11;i++){
-      const u=(i/10-0.5)*2;
-      head.add(ball(0.0112,hairM,u*0.062,0.086-u*u*0.010,0.028-u*u*0.022,1.0,0.46,0.62));
-    }
-    for(const sx of [-1,1])head.add(ball(0.013,hairM,sx*0.080,0.022,0.004,0.40,1.25,0.74));
+    const hair=new THREE.Mesh(hairGeo,hairM);
+    hair.scale.set(0.1005,0.1065,0.1030);hair.position.set(0,0.010,-0.012);
+    hair.castShadow=true;head.add(hair);
+    // sideburns
+    for(const sx2 of [-1,1])head.add(ball(0.012,hairM,sx2*0.075,0.020,0.008,0.42,1.30,0.72));
   }
   // --- the torch: a lamp on a headband, and the beam it throws ---
   const torch={on:true};
