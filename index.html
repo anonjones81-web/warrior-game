@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 81: the dark wood</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 82: the torch</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -771,6 +771,28 @@
     { const nk=mesh(new THREE.SphereGeometry(0.120,18,10,0,Math.PI*2,Math.PI*0.45,Math.PI*0.35),maskM,0,-0.062,-0.030);
       nk.scale.set(1.06,1.5,1.0);head.add(nk); }
   }
+  // --- the torch: a lamp on the side of the helm, and the beam it throws ---
+  const torch={on:true};
+  {
+    const caseM=M(0x6a7076,0.35,0.85),ringM=M(0xb9c2cc,0.25,0.95),
+          lensM=new THREE.MeshBasicMaterial({color:0xfff3d2});
+    const t=new THREE.Group();t.position.set(0.112,0.040,0.020);t.rotation.y=-0.06;head.add(t);
+    t.add(new THREE.Mesh(new THREE.CylinderGeometry(0.044,0.040,0.125,12),caseM));
+    t.children[0].rotation.x=Math.PI/2;
+    { const bez=new THREE.Mesh(new THREE.CylinderGeometry(0.050,0.044,0.030,12),ringM);
+      bez.rotation.x=Math.PI/2;bez.position.z=0.072;t.add(bez); }
+    const lens=new THREE.Mesh(new THREE.CircleGeometry(0.040,14),lensM);
+    lens.position.z=0.088;t.add(lens);
+    t.add(mesh(new THREE.BoxGeometry(0.030,0.052,0.070),caseM,-0.030,-0.020,-0.010));  // mount
+    t.traverse(o=>{if(o.isMesh&&o.material!==lensM)o.castShadow=true;});
+    torch.lens=lens;torch.lensM=lensM;torch.grp=t;
+    // the beam: a long soft cone, drawn additively so it reads as light not plastic
+    const beamM=new THREE.MeshBasicMaterial({color:0xffe9b8,transparent:true,opacity:0.085,
+      blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+    const beam=new THREE.Mesh(new THREE.ConeGeometry(1,1,20,1,true),beamM);
+    beam.rotation.x=-Math.PI/2;beam.frustumCulled=false;t.add(beam);
+    torch.beam=beam;torch.beamM=beamM;
+  }
   // the gorget, a steel collar on the shoulders
   { const gr=mesh(new THREE.TorusGeometry(0.098,0.030,8,20),suit2,0,0.640,0);
     gr.rotation.x=Math.PI/2;gr.scale.z=0.85;torso.add(gr); }
@@ -1157,6 +1179,7 @@
     keys[e.code]=true;
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
     if(e.code==='KeyQ'&&!e.repeat&&mission.phase==='active')attackQueued=true;
+    if(e.code==='KeyT'&&!e.repeat){torch.on=!torch.on;toast(torch.on?'Torch on.':'Torch off. Let your eyes adjust.',1600);}
     if(e.code==='KeyX'&&!e.repeat)GUN.firing=true;
     if(e.code==='KeyV'&&!e.repeat)recentreCam(true);
     if(!e.repeat&&mission.phase==='active'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD'].includes(e.code)){
@@ -1770,7 +1793,8 @@
       const dx=P.pos.x-b.x,dz=P.pos.z-b.z;
       if(dx*dx+dz*dz<b.r*b.r){inBush=true;break;}
     }
-    if(P.pos.y>2.5){hidden=false;hideWhy='up in the air';}
+    if(torch.on&&P.pos.y<=2.5){hidden=false;hideWhy='the torch gives you away';}
+    else if(P.pos.y>2.5){hidden=false;hideWhy='up in the air';}
     else if(inBush&&crouch&&slow){hidden=true;hideWhy='in the undergrowth';}
     else if(inBush&&crouch){hidden=false;hideWhy='moving in cover';}
     else if(crouch&&slow){hidden=false;hideWhy='crouched, but out in the open';}
@@ -1842,6 +1866,12 @@
       const dx=P.pos.x-g.position.x,dz=P.pos.z-g.position.z,d=Math.hypot(dx,dz);
       // can it see him? a cone in front, and only if he is not in cover
       let sees=false;
+      // a burning lamp carries far further than a man in the dark
+      const SIGHT=torch.on?44:26;
+      if(torch.on&&!hidden&&d<SIGHT){
+        const fx2=Math.sin(g.rotation.y),fz2=Math.cos(g.rotation.y);
+        if((dx*fx2+dz*fz2)/(d||1)>0.15)sees=true;
+      }
       if(!hidden&&d<26){
         const fx=Math.sin(g.rotation.y),fz=Math.cos(g.rotation.y);
         const dot=(dx*fx+dz*fz)/(d||1);
@@ -1909,6 +1939,44 @@
     const t=beastTally();
     $('ani').textContent=(hidden?'HIDDEN ('+hideWhy+')':hideWhy)
       +' · '+poachersLeft()+' still out there'+(hunting?' · '+hunting+' hunting you':'');
+  }
+
+  // ================= the torch =================
+  // A real light, not a glow: it lights the trees, the ground and whatever is
+  // walking toward you. It also gives you away, which is the price of seeing.
+  const torchLight=new THREE.SpotLight(0xfff0cc,0,70,0.52,0.42,1.1);
+  torchLight.castShadow=false;
+  scene.add(torchLight);scene.add(torchLight.target);
+  const torchFill=new THREE.PointLight(0xffe6bb,0,9,1.6);
+  scene.add(torchFill);
+  const TORCH_BRIGHT=5.2;
+  function updateTorch(dt){
+    const on=torch.on&&mission.phase!=='start';
+    // the lamp sits on the right of the helm and looks where he looks
+    const hx=P.pos.x,hy=P.pos.y+(P.duck?1.12:1.62),hz=P.pos.z;
+    const fx=Math.sin(P.face),fz=Math.cos(P.face);
+    const sx2=Math.cos(P.face),sz2=-Math.sin(P.face);
+    torchLight.position.set(hx+sx2*0.12+fx*0.12,hy,hz+sz2*0.12+fz*0.12);
+    // aim it where the camera is looking, so it sweeps as you turn
+    const pitch=Math.max(-0.9,Math.min(0.55,camPitch));
+    const ch=Math.cos(pitch);
+    torchLight.target.position.set(hx+fx*40*ch,hy-Math.sin(pitch)*40,hz+fz*40*ch);
+    torchLight.target.updateMatrixWorld();
+    torchFill.position.set(hx+fx*1.4,hy-0.2,hz+fz*1.4);
+    const want=on?TORCH_BRIGHT:0;
+    torchLight.intensity+=(want-torchLight.intensity)*Math.min(1,dt*14);
+    torchFill.intensity+=((on?1.5:0)-torchFill.intensity)*Math.min(1,dt*14);
+    // the lamp face and the cone in front of it
+    const lit=torchLight.intensity/TORCH_BRIGHT;
+    torch.lensM.color.setRGB(0.18+lit*0.82,0.16+lit*0.79,0.12+lit*0.70);
+    torch.beam.visible=lit>0.03;
+    if(torch.beam.visible){
+      const len=26;
+      torch.beam.scale.set(len*0.46,len,len*0.46);
+      torch.beam.position.z=len*0.5+0.1;
+      torch.beamM.opacity=0.075*lit;
+    }
+    $('tor').textContent=torch.on?'on — they can see it':'off';
   }
 
   // ================= Update =================
@@ -2345,11 +2413,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,GUN,fireCannon,bolts,beasts,birds,poachers,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
