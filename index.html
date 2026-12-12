@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 76: it goes through walls</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 77: hold it down</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; X or right click fires the rail cannon &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Cannon: <span id="gun">6 / 6</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Cannon: <span id="gun">ready</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -1017,7 +1017,7 @@
     keys[e.code]=true;
     if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
     if(e.code==='KeyQ'&&!e.repeat&&mission.phase==='active')attackQueued=true;
-    if(e.code==='KeyX'&&!e.repeat)fireCannon();
+    if(e.code==='KeyX'&&!e.repeat)GUN.firing=true;
     if(e.code==='KeyV'&&!e.repeat)recentreCam(true);
     if(!e.repeat&&mission.phase==='active'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyS','KeyA','KeyD'].includes(e.code)){
       const k=e.code.replace('Key','').replace('Arrow','');
@@ -1037,7 +1037,7 @@
     if(e.code==='KeyE'&&mission.phase==='active')interact();
     if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief')startMission();}
   });
-  addEventListener('keyup',e=>{keys[e.code]=false;});
+  addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyX')GUN.firing=false;});
   addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
   let locked=false,dragging=false;
   function lockPtr(){try{const p=renderer.domElement.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}}
@@ -1051,10 +1051,10 @@
   function look(dx,dy){if(dx||dy)lookIdle=0;camYaw-=dx*0.0035;camPitch=Math.max(-0.4,Math.min(1.2,camPitch+dy*0.0035));}
   addEventListener('mousemove',e=>{if(locked||dragging)look(e.movementX,e.movementY);});
   renderer.domElement.addEventListener('mousedown',e=>{dragging=true;
-    if(e.button===2&&mission.phase==='active'){fireCannon();return;}
+    if(e.button===2){GUN.firing=true;return;}
     if(mission.phase==='active'&&e.button===0)attackQueued=true;});
   renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
-  addEventListener('mouseup',()=>{dragging=false;});
+  addEventListener('mouseup',e=>{dragging=false;if(!e||e.button===2)GUN.firing=false;});
 
   function startMission(){$('brief').style.display='none';mission.phase='active';toast('Find a way in. Walk through the entrance, smash a window (F), climb (C) or fly.',5000);}
   function layoutCarried(){
@@ -1203,16 +1203,20 @@
   // Six charges in the battery, each one taking eight seconds to come back.
   // A shot is a line, not a bullet: everything standing in a corridor 1.4 m
   // wide and 55 m long goes down at once, and he is shoved backwards by it.
-  const GUN={max:6,charge:6,regen:8.0,cd:0,aim:0,range:55,wide:1.4};
+  // Held down it keeps firing: a bolt every seven hundredths of a second, with
+  // no battery to run dry. Walls are the one thing throttled — a bolt only
+  // breaks one if nothing has been broken in the last fifth of a second — or a
+  // second of fire would level the city and bury the frame rate in new solids.
+  const GUN={cd:0,aim:0,range:55,wide:1.4,rate:0.07,firing:false,wallCd:0,shots:0};
   function fireCannon(){
-    if(GUN.cd>0||GUN.charge<1||P.climbing||mission.phase!=='active')return;
-    GUN.cd=0.85;GUN.charge--;GUN.aim=1.1;
+    if(GUN.cd>0||P.climbing||mission.phase!=='active')return;
+    GUN.cd=GUN.rate;GUN.aim=0.42;GUN.shots++;
     const fx=Math.sin(P.face),fz=Math.cos(P.face);
     const ox=P.pos.x+fx*0.9, oz=P.pos.z+fz*0.9, oy=P.pos.y+1.35;
     // it does not stop at a wall any more: it goes through, and takes a piece
     // of each one with it. Three solids a shot, so a building comes down over
     // several rather than vanishing in one.
-    const HOLE=2.6, MAXW=3;
+    const HOLE=2.6, MAXW=GUN.wallCd>0?0:1;
     let len=GUN.range, hit=0;
     const done=[];
     for(let d=1;d<GUN.range&&hit<MAXW;d+=0.5){
@@ -1228,7 +1232,7 @@
         if(hit>=MAXW)break;
       }
     }
-    if(hit)len=GUN.range;
+    if(hit){len=GUN.range;GUN.wallCd=0.2;}
     // the bolt itself, and the flash
     const m=new THREE.Mesh(boltGeo,boltMat.clone());
     m.position.set(ox+fx*len/2,oy,oz+fz*len/2);
@@ -1237,21 +1241,20 @@
     const fl=new THREE.Mesh(new THREE.SphereGeometry(0.55,10,8),flashMat.clone());
     fl.position.set(ox+fx*1.1,oy,oz+fz*1.1);scene.add(fl);bolts.push({m:fl,t:0,kind:'flash'});
     // it kicks hard
-    shake=Math.max(shake,0.55);
-    P.pos.x-=fx*0.35;P.pos.z-=fz*0.35;
-    toast(hit?('The bolt punched through '+hit+(hit>1?' walls.':' wall.')):'The bolt tore down the street.',1600);
+    shake=Math.max(shake,hit?0.42:0.16);
+    P.pos.x-=fx*0.014;P.pos.z-=fz*0.014;
+    if(hit)toast('Through the wall.',900);
   }
   function updateCannon(dt){
     updateRubble(dt);
     GUN.cd=Math.max(0,GUN.cd-dt);
     GUN.aim=Math.max(0,GUN.aim-dt);
-    if(GUN.charge<GUN.max){
-      GUN.regenT=(GUN.regenT||0)+dt;
-      if(GUN.regenT>=GUN.regen){GUN.regenT=0;GUN.charge++;}
-    }else GUN.regenT=0;
-    // the window on the battery dims as it empties
-    const lvl=GUN.charge/GUN.max;
-    cannon.userData.glow.color.setRGB(0.25+lvl*0.25,0.55+lvl*0.28,0.70+lvl*0.30);
+    GUN.wallCd=Math.max(0,GUN.wallCd-dt);
+    // held down, it just keeps going
+    if(GUN.firing&&mission.phase==='active'&&!P.climbing)fireCannon();
+    // the window runs hot while it is firing
+    const hot=GUN.aim>0?1:0;
+    cannon.userData.glow.color.setRGB(0.30+hot*0.55,0.70+hot*0.25,0.95);
     for(let i=bolts.length-1;i>=0;i--){
       const b=bolts[i];b.t+=dt;
       if(b.kind==='beam'){
@@ -1263,7 +1266,7 @@
       }
       if(b.t>0.32){scene.remove(b.m);b.m.material.dispose();bolts.splice(i,1);}
     }
-    $('gun').textContent=GUN.charge+' / '+GUN.max+(GUN.charge<GUN.max?' (recharging)':'');
+    $('gun').textContent=GUN.firing?'firing':'ready';
   }
 
 
