@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 84: five minutes of plate</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 85: the truck</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; The giant turns a spear until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a spear until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Truck: <span id="trk">parked</span><br>Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -433,7 +433,7 @@
               2.0+Math.random()*1.5,1.6+Math.random()*1.2,2.0+Math.random()*1.5,Math.random()*6.283);
         }
       }
-      addCollider(x-r*1.1,x+r*1.1,0,h*0.7,z-r*1.1,z+r*1.1);
+      addCollider(x-r*1.1,x+r*1.1,0,h*0.7,z-r*1.1,z+r*1.1).flat=true;   // a truck flattens a trunk
       planted++;
     }
     // undergrowth, and boulders along the water
@@ -449,7 +449,7 @@
       if(inClearing(x,z,1))continue;
       const sc=0.5+Math.random()*2.3;
       put(rocks,x,sc*0.30,z,sc*1.2,sc*0.62,sc*1.0,Math.random()*6.283,(Math.random()-0.5)*0.3);
-      if(sc>1.5)addCollider(x-sc,x+sc,0,sc*0.8,z-sc*0.9,z+sc*0.9);
+      if(sc>1.5){const c=addCollider(x-sc,x+sc,0,sc*0.8,z-sc*0.9,z+sc*0.9);if(sc<2.1)c.flat=true;}
     }
     const flush=(list,geo,mat,cast)=>{
       if(!list.length)return;
@@ -1252,6 +1252,8 @@
     return bd<2.6?best:null;
   }
   function interact(){
+    if(truck.inIt){exitTruck();return;}
+    if(nearTruck()&&P.onGround){enterTruck();return;}
     const px=P.pos.x,pz=P.pos.z,py=P.pos.y;
     if(!mission.hasExt&&Math.hypot(px-extPos.x,pz-extPos.z)<2.4&&py<1.5){mission.hasExt=true;extMesh.visible=false;toast('Picked up a fire extinguisher. Hold E near the fire to spray.',3500);return;}
     const v=nearestTrapped(px,py,pz);
@@ -2193,6 +2195,231 @@
          : ' · plate ready');
   }
 
+  // ================= the truck =================
+  // Six wheels, canvas over the bed and a gun on the cab roof. Fast enough to
+  // outrun anything in the wood, which is the point of it.
+  const truck={speed:0,heading:0,inIt:false,turret:0,fireCd:0,recoil:0,rounds:[],lamps:[]};
+  {
+    const g=new THREE.Group();
+    const bodyM=M(0x6d7850,0.85,0.12),darkM=M(0x363b2c,0.9,0.1),
+          canvasM=M(0x5f6a47,0.98,0),glassM=new THREE.MeshStandardMaterial({color:0x1d2a30,roughness:0.15,metalness:0.7}),
+          tyreM=M(0x151513,0.95,0),steelM=M(0x6a7076,0.35,0.85),
+          lampM=new THREE.MeshBasicMaterial({color:0xfff0c8});
+    // chassis and bonnet
+    g.add(mesh(new THREE.BoxGeometry(2.30,0.44,6.30),darkM,0,0.72,0));
+    g.add(mesh(new THREE.BoxGeometry(2.25,0.80,1.85),bodyM,0,1.28,2.05));        // bonnet
+    g.add(mesh(new THREE.BoxGeometry(2.30,1.18,1.55),bodyM,0,1.62,0.72));        // cab
+    g.add(mesh(new THREE.BoxGeometry(2.05,0.62,0.10),glassM,0,1.82,1.48));       // windscreen
+    for(const sx of [-1,1])g.add(mesh(new THREE.BoxGeometry(0.08,0.52,0.90),glassM,sx*1.14,1.78,0.70));
+    // grille, bumper, lamps
+    g.add(mesh(new THREE.BoxGeometry(1.75,0.55,0.12),darkM,0,1.22,2.96));
+    g.add(mesh(new THREE.BoxGeometry(2.35,0.22,0.26),darkM,0,0.86,3.02));
+    for(const sx of [-1,1]){
+      const l=mesh(new THREE.CylinderGeometry(0.17,0.17,0.12,12),lampM,sx*0.82,1.34,3.00);
+      l.rotation.x=Math.PI/2;g.add(l);
+    }
+    // the bed, with hoops and canvas over it
+    g.add(mesh(new THREE.BoxGeometry(2.30,0.70,3.40),bodyM,0,1.25,-1.60));
+    for(let k=0;k<5;k++){
+      const h=mesh(new THREE.TorusGeometry(1.08,0.045,6,14,Math.PI),steelM,0,1.58,-0.25-k*0.78);
+      h.rotation.y=Math.PI/2;g.add(h);
+    }
+    { const c=mesh(new THREE.BoxGeometry(2.24,1.02,3.30),canvasM,0,2.05,-1.60);g.add(c);
+      const cb=mesh(new THREE.BoxGeometry(2.30,0.10,3.36),darkM,0,2.56,-1.60);g.add(cb); }
+    g.add(mesh(new THREE.BoxGeometry(2.26,0.95,0.10),canvasM,0,2.02,-3.28));      // tailgate flap
+    // six wheels
+    const wheels=[];
+    for(const sx of [-1,1])for(const sz of [2.05,-0.95,-2.35]){
+      const w=new THREE.Mesh(new THREE.CylinderGeometry(0.62,0.62,0.44,16),tyreM);
+      w.rotation.z=Math.PI/2;w.position.set(sx*1.18,0.62,sz);w.castShadow=true;g.add(w);
+      const hub=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.24,0.46,10),steelM);
+      hub.rotation.z=Math.PI/2;hub.position.copy(w.position);g.add(hub);
+      wheels.push(w);
+    }
+    // the gun on the cab roof, on a ring
+    const ring=mesh(new THREE.TorusGeometry(0.52,0.07,8,18),steelM,0,2.24,0.72);
+    ring.rotation.x=Math.PI/2;g.add(ring);
+    const tur=new THREE.Group();tur.position.set(0,2.32,0.72);g.add(tur);
+    tur.add(mesh(new THREE.BoxGeometry(0.42,0.26,0.46),darkM,0,0.08,0));
+    tur.add(mesh(new THREE.BoxGeometry(0.60,0.30,0.14),darkM,0,0.20,0.26));       // shield
+    { const b1=new THREE.Mesh(new THREE.CylinderGeometry(0.052,0.046,1.35,10),steelM);
+      b1.rotation.x=Math.PI/2;b1.position.set(0,0.16,0.78);tur.add(b1);
+      const b2=new THREE.Mesh(new THREE.CylinderGeometry(0.072,0.072,0.30,10),darkM);
+      b2.rotation.x=Math.PI/2;b2.position.set(0,0.16,1.32);tur.add(b2);
+      for(let k=0;k<5;k++)tur.add(mesh(new THREE.BoxGeometry(0.11,0.030,0.030),darkM,0,0.205,0.35+k*0.14));
+      const box=mesh(new THREE.BoxGeometry(0.22,0.20,0.26),bodyM,0.26,0.10,0.02);tur.add(box); }
+    const flash=mesh(new THREE.SphereGeometry(0.30,8,6),
+      new THREE.MeshBasicMaterial({color:0xffe6a8,transparent:true,opacity:0,
+        blending:THREE.AdditiveBlending,depthWrite:false}),0,0.16,1.55);
+    tur.add(flash);
+    g.traverse(o=>{if(o.isMesh&&o.material!==lampM&&o.material!==flash.material)o.castShadow=true;});
+    // park it somewhere a six-wheeler actually fits: open ground near the spawn
+    let px=0,pz=-34,ph=0;
+    outer:
+    for(const r of [26,32,40,48,58]){
+      for(let i=0;i<24;i++){
+        const a=i/24*6.283, x=Math.cos(a)*r, z=10+Math.sin(a)*r;
+        let clear=true;
+        for(let u=-3.4;u<=3.4&&clear;u+=1.7)for(let v=-1.6;v<=1.6&&clear;v+=1.6){
+          if(blockedAt(x+v,z+u,0))clear=false;
+        }
+        if(!clear)continue;
+        px=x;pz=z;ph=Math.atan2(x,z-10);   // nose pointed out at the trees, not at the fence
+        break outer;
+      }
+    }
+    // headlights, so you can see where you are going and so it reads in the dark
+    for(const sx of [-0.78,0.78]){
+      const hl=new THREE.SpotLight(0xfff2d2,0,46,0.62,0.45,1.3);
+      hl.position.set(sx,1.30,2.95);hl.target.position.set(sx*2.2,0.2,16);
+      g.add(hl);g.add(hl.target);truck.lamps.push(hl);
+      const glow=new THREE.PointLight(0xffeec0,0,7);glow.position.set(sx,1.30,3.0);
+      g.add(glow);truck.lamps.push(glow);
+    }
+    g.position.set(px,0,pz);g.rotation.y=ph;scene.add(g);
+    truck.g=g;truck.tur=tur;truck.flash=flash;truck.wheels=wheels;
+    truck.heading=ph;
+    truck.col=addCollider(px-1.7,px+1.7,0,2.4,pz-3.4,pz+3.4);
+  }
+  function nearTruck(){
+    if(truck.inIt)return false;
+    return Math.hypot(P.pos.x-truck.g.position.x,P.pos.z-truck.g.position.z)<4.6&&P.pos.y<2.4;
+  }
+  function truckBlocked(x,z,hd){
+    const cs=Math.cos(hd),sn=Math.sin(hd);
+    for(const p of [[1.2,3.1],[-1.2,3.1],[1.2,-3.1],[-1.2,-3.1],[0,3.1],[0,-3.1],[1.2,0],[-1.2,0]]){
+      const px=x+p[0]*cs+p[1]*sn, pz=z-p[0]*sn+p[1]*cs;
+      const L=near(px,pz);
+      for(let i=0;i<L.length;i++){const q=L[i];
+        if(!q.alive||q===truck.col||q.flat)continue;
+        if(q.y1<=0.55||q.y0>2.2)continue;
+        if(px>q.x0&&px<q.x1&&pz>q.z0&&pz<q.z1)return true;}
+    }
+    return false;
+  }
+  function enterTruck(){
+    truck.inIt=true;for(const l of truck.lamps)l.intensity=l.isSpotLight?4.2:1.5;truck.col.alive=false;warrior.visible=false;
+    P.vy=0;P.flying=false;P.climbing=false;
+    toast('In. Arrow keys to drive, Shift for the top gear, X works the gun, E to get out.',4200);
+  }
+  function exitTruck(){
+    truck.inIt=false;for(const l of truck.lamps)l.intensity=0;truck.speed=0;
+    const hd=truck.heading,cs=Math.cos(hd),sn=Math.sin(hd);
+    let out=null;
+    for(const off of [[3.6,0],[-3.6,0],[0,-5.4],[0,5.4],[4.4,3.4],[-4.4,3.4],[4.4,-3.4],[-4.4,-3.4],[5.6,0],[-5.6,0]]){
+      const x=truck.g.position.x+off[0]*cs+off[1]*sn, z=truck.g.position.z-off[0]*sn+off[1]*cs;
+      const gy=groundAt(x,z,0.6);
+      if(blockedAt(x,z,gy)||pointIn(x,gy+0.9,z))continue;
+      out=[x,gy,z];break;
+    }
+    if(!out){const gy=groundAt(truck.g.position.x,truck.g.position.z,0.6);
+             out=[truck.g.position.x,gy,truck.g.position.z];}
+    P.pos.set(out[0],out[1],out[2]);P.vy=0;
+    // the solid it leaves behind has to match how it is parked, not how it spawned
+    const x=truck.g.position.x,z=truck.g.position.z;
+    const ac=Math.abs(Math.cos(hd)),as=Math.abs(Math.sin(hd));
+    const hx=ac*1.7+as*3.4, hz=as*1.7+ac*3.4;
+    truck.col.x0=x-hx;truck.col.x1=x+hx;truck.col.z0=z-hz;truck.col.z1=z+hz;
+    truck.col.alive=true;gridAdd(truck.col);
+    warrior.visible=true;
+  }
+  const roundGeo=new THREE.CylinderGeometry(0.055,0.055,1.1,6);
+  const roundMat=new THREE.MeshBasicMaterial({color:0xffe08a,transparent:true,opacity:0.95,
+    blending:THREE.AdditiveBlending,depthWrite:false});
+  function truckFire(){
+    if(truck.fireCd>0)return;
+    truck.fireCd=0.09;truck.recoil=1;
+    const a=truck.heading+truck.turret;
+    const fx=Math.sin(a),fz=Math.cos(a);
+    const ox=truck.g.position.x+fx*2.4, oz=truck.g.position.z+fz*2.4, oy=truck.g.position.y+2.5;
+    const m=new THREE.Mesh(roundGeo,roundMat);
+    m.position.set(ox,oy,oz);
+    m.quaternion.setFromUnitVectors(new V3(0,1,0),new V3(fx,0,fz));
+    scene.add(m);truck.rounds.push({m,fx,fz,t:0});
+    truck.flash.material.opacity=0.9;
+    // it reaches 40 m in a narrow lane
+    for(const mo of poachers){
+      if(mo.down)continue;
+      const dx=mo.g.position.x-ox,dz=mo.g.position.z-oz;
+      const along=dx*fx+dz*fz;
+      if(along<0||along>40)continue;
+      if(Math.abs(dx*fz-dz*fx)>1.5)continue;
+      mo.down=0.001;mo.state='out';
+      if(mo.target){mo.target.hunter=null;mo.target=null;}
+      break;
+    }
+    if(giant.g&&!giant.down){
+      const dx=giant.g.position.x-ox,dz=giant.g.position.z-oz;
+      const along=dx*fx+dz*fz;
+      if(along>0&&along<40&&Math.abs(dx*fz-dz*fx)<3.0)giantHit(1);
+    }
+    alertAll(truck.g.position.x,truck.g.position.z,70);
+  }
+  function updateTruck(dt,drive){
+    truck.fireCd=Math.max(0,truck.fireCd-dt);
+    truck.recoil=Math.max(0,truck.recoil-dt*7);
+    truck.flash.material.opacity=Math.max(0,truck.flash.material.opacity-dt*9);
+    for(let i=truck.rounds.length-1;i>=0;i--){
+      const r=truck.rounds[i];r.t+=dt;
+      r.m.position.x+=r.fx*110*dt;r.m.position.z+=r.fz*110*dt;
+      r.m.material=roundMat;
+      if(r.t>0.38){scene.remove(r.m);truck.rounds.splice(i,1);}
+    }
+    if(!truck.inIt||!drive)return;
+    const fwd=keys.ArrowUp?1:0, back=keys.ArrowDown?1:0;
+    const steer=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);
+    const top=(keys.ShiftLeft||keys.ShiftRight)?19:12;
+    if(fwd)truck.speed+=9*dt; else if(back)truck.speed-=11*dt; else truck.speed*=Math.max(0,1-dt*1.1);
+    if(keys.Space)truck.speed*=Math.max(0,1-dt*4);
+    truck.speed=Math.max(-5,Math.min(top,truck.speed));
+    if(Math.abs(truck.speed)>0.2){
+      const grip=Math.min(1,Math.abs(truck.speed)/7);
+      truck.heading-=steer*dt*1.25*grip*(truck.speed<0?-1:1);
+    }
+    // ploughing through the undergrowth costs you momentum
+    {const cs=Math.cos(truck.heading),sn=Math.sin(truck.heading);
+     const fx=truck.g.position.x+sn*3.2, fz=truck.g.position.z+cs*3.2;
+     const L=near(fx,fz);
+     for(let i=0;i<L.length;i++){const q=L[i];
+       if(!q.alive||!q.flat)continue;
+       if(fx>q.x0-0.4&&fx<q.x1+0.4&&fz>q.z0-0.4&&fz<q.z1+0.4){
+         truck.speed*=Math.max(0,1-dt*2.6);shake=Math.max(shake,0.18);
+         q.alive=false;q.y1=0;break;}
+     }}
+    const nx=truck.g.position.x+Math.sin(truck.heading)*truck.speed*dt;
+    const nz=truck.g.position.z+Math.cos(truck.heading)*truck.speed*dt;
+    if(truckBlocked(nx,nz,truck.heading)){
+      if(Math.abs(truck.speed)>9)shake=Math.max(shake,0.3);
+      truck.speed*=0.25;
+    }else{
+      truck.g.position.x=Math.max(-212,Math.min(212,nx));
+      truck.g.position.z=Math.max(-212,Math.min(212,nz));
+    }
+    truck.g.rotation.y=truck.heading;
+    for(const w of truck.wheels)w.rotation.x-=truck.speed*dt*1.6;
+    // the gun follows where you look, and fires on X
+    let want=camYaw-truck.heading;
+    want=Math.atan2(Math.sin(want),Math.cos(want));
+    truck.turret+=(want-truck.turret)*Math.min(1,dt*5);
+    truck.tur.rotation.y=truck.turret;
+    truck.tur.position.z=0.72-truck.recoil*0.09;
+    if(GUN.firing)truckFire();
+    // anything in front of a truck at speed is knocked flat
+    if(Math.abs(truck.speed)>6){
+      for(const mo of poachers){
+        if(mo.down)continue;
+        if(Math.hypot(mo.g.position.x-truck.g.position.x,mo.g.position.z-truck.g.position.z)<3.0){
+          mo.down=0.001;mo.state='out';shake=Math.max(shake,0.4);
+        }
+      }
+    }
+    const gy=groundAt(truck.g.position.x,truck.g.position.z,truck.g.position.y+0.8);
+    truck.g.position.y+=(gy-truck.g.position.y)*Math.min(1,dt*8);
+    P.pos.set(truck.g.position.x,truck.g.position.y,truck.g.position.z);
+    P.onGround=true;P.vy=0;P.speed=Math.abs(truck.speed);P.face=truck.heading;
+    $('trk').textContent=Math.round(Math.abs(truck.speed)*2.24)+' mph';
+  }
+
   // ================= Update =================
   const clock=new THREE.Clock();
   const stEl=$('st'),spEl=$('sp'),htEl=$('ht'),flEl=$('fl'),itEl=$('items');
@@ -2216,6 +2443,7 @@
     if(back){P.flipT=0.6;P.vy=5.2;P.onGround=false;}       // backflip out of trouble
   }
   function updatePlayer(dt){
+    if(truck.inIt){updateTruck(dt,true);return {moving:false,sprint:false};}
     lookIdle+=dt;
     const playing=mission.phase==='active'||mission.phase==='free';
     let ix=0,iz=0;
@@ -2547,7 +2775,9 @@
     if(mission.phase==='active'){
       const br=findBreakable();
       if(!mission.hasExt&&Math.hypot(P.pos.x-extPos.x,P.pos.z-extPos.z)<2.4&&P.pos.y<1.5)pr='[E] Pick up fire extinguisher';
-      else if(nearestTrapped(P.pos.x,P.pos.y,P.pos.z))pr='[E] Reassure and pick up';
+      else if(truck.inIt)pr='[E] Get out of the truck';
+    else if(nearTruck()&&P.onGround)pr='[E] Get in the truck';
+    else if(nearestTrapped(P.pos.x,P.pos.y,P.pos.z))pr='[E] Reassure and pick up';
       else if(fire.hp>0.001&&Math.hypot(P.pos.x-fire.pos.x,P.pos.z-fire.pos.z)<5.2&&Math.abs(P.pos.y-fire.pos.y)<2.5)pr=mission.hasExt?'Hold [E] to spray the fire':'You need the fire extinguisher from the lobby';
       else if(br)pr='[F] Smash '+(br.door?'door':'glass');
     }
@@ -2598,9 +2828,9 @@
   let camRecentreRate=0;
   function updateCamera(){
     if(freezeCam)return;
-    const tx=P.pos.x,ty=P.pos.y+1.6,tz=P.pos.z;
+    const tx=P.pos.x,ty=P.pos.y+(truck.inIt?2.6:1.6),tz=P.pos.z;
     const ux=Math.sin(camYaw)*Math.cos(camPitch),uy=Math.sin(camPitch),uz=Math.cos(camYaw)*Math.cos(camPitch);
-    const DMAX=5;
+    const DMAX=truck.inIt?11:5;
     let d=DMAX;
     for(let dd=0.55;dd<=DMAX;dd+=0.14){
       if(camBlocked(tx+ux*dd,ty+uy*dd,tz+uz*dd)){d=dd-0.14;break;}
@@ -2616,7 +2846,7 @@
     if(shake>0.001){camera.position.x+=(Math.random()-0.5)*shake;camera.position.y+=(Math.random()-0.5)*shake;camera.position.z+=(Math.random()-0.5)*shake;}
     camera.lookAt(tx,ty,tz);
     // at arm's length he fills the screen and you cannot see the room
-    warrior.visible=camD>0.95;
+    warrior.visible=!truck.inIt&&camD>0.95;
     skyDome.position.copy(camera.position);
     sun.target.position.set(P.pos.x,P.pos.y,P.pos.z);sun.target.updateMatrixWorld();
     sun.position.set(P.pos.x+60,P.pos.y+100,P.pos.z+40);
@@ -2627,11 +2857,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
