@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 82: the torch</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 83: the giant</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; The giant turns a spear until it swings &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -1299,8 +1299,14 @@
   const MOVES=[{reach:3.0,arc:0.55,hits:1},{reach:2.7,arc:-0.25,hits:1}];
   function applyStrike(){
     const m=MOVES[P.combo],fx=Math.sin(P.face),fz=Math.cos(P.face);
-    if(knockPoachers(P.pos.x,P.pos.z,m.reach,fx,fz,m.arc))shake=Math.max(shake,0.18);
-    else shake=Math.max(shake,0.10);
+    let any=knockPoachers(P.pos.x,P.pos.z,m.reach,fx,fz,m.arc)>0;
+    // the giant: its legs are what a man with a spear can reach
+    if(giant.g&&!giant.down){
+      const gx=giant.g.position.x-P.pos.x,gz=giant.g.position.z-P.pos.z;
+      const gd=Math.hypot(gx,gz);
+      if(gd<m.reach+1.6&&(gx*fx+gz*fz)/(gd||1)>m.arc-0.25){ if(giantHit(1))any=true; }
+    }
+    shake=Math.max(shake,any?0.18:0.10);
   }
   function hurtPlayer(n){
     if(P.inv>0)return;
@@ -1400,6 +1406,12 @@
       }
     }
     if(hit){len=GUN.range;GUN.wallCd=0.2;}
+    // the bolt stings the giant, but only when its guard is down
+    if(giant.g&&!giant.down){
+      const gx=giant.g.position.x-ox,gz=giant.g.position.z-oz;
+      const along=gx*fx+gz*fz;
+      if(along>0&&along<len&&Math.abs(gx*fz-gz*fx)<GUN.wide+1.4)giantHit(1);
+    }
     // the bolt knocks down anyone standing in it
     for(const p of poachers){
       if(p.down)continue;
@@ -1979,6 +1991,184 @@
     $('tor').textContent=torch.on?'on — they can see it':'off';
   }
 
+  // ================= the giant =================
+  // One of them is enormous. Its hide turns a spear: hits glance off until it
+  // has swung and has to pull itself back up, and in that window it can be hurt.
+  // A hundred good hits put it down.
+  const giant={hp:100,max:100,state:'roam',t:3,swing:0,vuln:0,down:0,walk:0,
+               tx:0,tz:0,roar:0,hitCd:0,stomp:0};
+  {
+    const S=4.2;
+    const g=new THREE.Group();
+    const hideM=M(0x241f1b,0.98,0),plateM=M(0x15120f,0.9,0.15),
+          limbM=M(0x1a1714,0.98,0),clawM=M(0x7a6a52,0.55,0.25),
+          eyeM=new THREE.MeshBasicMaterial({color:0xff5a1e}),
+          glowM=new THREE.MeshBasicMaterial({color:0xc4381a});
+    g.add(ball(0.52*S,hideM,0,1.40*S,0.02*S,1.10,1.05,0.86));        // chest
+    g.add(ball(0.46*S,hideM,0,1.02*S,-0.02*S,1.02,0.95,0.80));       // gut
+    g.add(mesh(new THREE.BoxGeometry(0.90*S,0.46*S,0.40*S),hideM,0,1.66*S,-0.03*S));
+    // armour plates down the back and over the shoulders
+    for(let k=0;k<5;k++){
+      const p=mesh(new THREE.BoxGeometry((0.70-k*0.09)*S,0.10*S,0.16*S),plateM,0,(1.78-k*0.17)*S,-0.26*S);
+      p.rotation.x=0.22;g.add(p);
+    }
+    for(const sx of [-1,1])g.add(ball(0.26*S,plateM,sx*0.52*S,1.62*S,0,1.0,0.65,1.0));
+    // cracks of heat showing between the plates
+    for(let k=0;k<4;k++)g.add(mesh(new THREE.BoxGeometry(0.46*S,0.025*S,0.03*S),glowM,0,(1.52-k*0.15)*S,0.30*S));
+    // head
+    const head=new THREE.Group();head.position.set(0,1.94*S,0.16*S);head.rotation.x=0.30;g.add(head);
+    head.add(ball(0.27*S,hideM,0,0,0,1.0,1.08,1.25));
+    head.add(mesh(new THREE.BoxGeometry(0.30*S,0.20*S,0.36*S),hideM,0,-0.13*S,0.26*S));     // jaw
+    for(let k=-2;k<=2;k++)head.add(mesh(new THREE.BoxGeometry(0.035*S,0.10*S,0.035*S),clawM,k*0.058*S,-0.20*S,0.40*S));
+    for(const sx of [-1,1]){
+      head.add(ball(0.062*S,eyeM,sx*0.115*S,0.055*S,0.205*S,1.0,0.8,0.7));
+      const horn=mesh(new THREE.ConeGeometry(0.075*S,0.62*S,6),clawM,sx*0.17*S,0.20*S,-0.03*S);
+      horn.rotation.set(-0.42,0,sx*0.52);head.add(horn);
+    }
+    // arms, long enough to reach the ground
+    const arms=[];
+    for(const sx of [-1,1]){
+      const sh=new THREE.Group();sh.position.set(sx*0.58*S,1.62*S,0);g.add(sh);
+      sh.add(seg(0.145*S,0.105*S,0.95*S,limbM));
+      const fo=new THREE.Group();fo.position.y=-0.95*S;sh.add(fo);
+      fo.add(seg(0.110*S,0.082*S,0.88*S,limbM));
+      fo.add(ball(0.16*S,limbM,0,-0.90*S,0.02*S));
+      for(let k=-1;k<=1;k++){
+        const c=mesh(new THREE.ConeGeometry(0.048*S,0.34*S,6),clawM,k*0.085*S,-1.02*S,0.05*S);
+        c.rotation.x=Math.PI;fo.add(c);
+      }
+      arms.push({sh,fo});
+    }
+    // legs
+    const legs=[];
+    for(const sx of [-1,1]){
+      const hip=new THREE.Group();hip.position.set(sx*0.30*S,0.96*S,0);g.add(hip);
+      hip.add(seg(0.175*S,0.120*S,0.56*S,limbM));
+      const low=new THREE.Group();low.position.y=-0.56*S;hip.add(low);
+      low.add(seg(0.120*S,0.095*S,0.44*S,limbM));
+      low.add(mesh(new THREE.BoxGeometry(0.30*S,0.14*S,0.50*S),limbM,0,-0.46*S,0.08*S));
+      for(let k=-1;k<=1;k++)low.add(mesh(new THREE.ConeGeometry(0.040*S,0.18*S,5),clawM,k*0.085*S,-0.52*S,0.30*S));
+      legs.push({hip,low});
+    }
+    g.traverse(o=>{if(o.isMesh&&o.material!==eyeM&&o.material!==glowM)o.castShadow=true;});
+    g.position.set(-120,0,-130);scene.add(g);
+    giant.g=g;giant.head=head;giant.arms=arms;giant.legs=legs;giant.S=S;
+    giant.eyeM=eyeM;giant.glowM=glowM;
+    giant.tx=-120;giant.tz=-130;
+    addCollider(-1.4,1.4,0,3.2,-1.2,1.2,{giant:true});   // placeholder, moved each frame
+    giant.col=colliders[colliders.length-1];
+  }
+  function giantHit(n){
+    if(giant.down||giant.hp<=0)return false;
+    if(giant.vuln<=0){
+      // the spear skids off the plates
+      shake=Math.max(shake,0.10);
+      if(!giant.clink||time-giant.clink>1.4){giant.clink=time;toast('It turns the spear. Wait for it to swing.',1400);}
+      return false;
+    }
+    giant.hp=Math.max(0,giant.hp-n);
+    shake=Math.max(shake,0.18);
+    bloodSpray(giant.g.position.x,2.6,giant.g.position.z,
+               giant.g.position.x-P.pos.x,giant.g.position.z-P.pos.z,6,1.6);
+    if(giant.hp<=0){giant.down=0.001;giant.state='dead';toast('It goes down.',4000);}
+    else if(giant.hp%20===0)toast(giant.hp+' left in it.',1200);
+    return true;
+  }
+  function updateGiant(dt){
+    const g=giant.g,S=giant.S;
+    if(giant.down){
+      giant.down=Math.min(1,giant.down+dt*0.8);
+      g.rotation.x=-Math.PI/2*giant.down;
+      g.position.y=-0.6*giant.down;
+      giant.col.alive=false;
+      giant.eyeM.color.setRGB(0.5*(1-giant.down),0.1*(1-giant.down),0.04*(1-giant.down));
+      $('gnt').textContent='down';
+      return;
+    }
+    giant.hitCd=Math.max(0,giant.hitCd-dt);
+    giant.vuln=Math.max(0,giant.vuln-dt);
+    const dx=P.pos.x-g.position.x,dz=P.pos.z-g.position.z,d=Math.hypot(dx,dz);
+    // it is far too big to lose him for long: a bush slows it, nothing more
+    if(!hidden||d<14){giant.tx=P.pos.x;giant.tz=P.pos.z;}
+    let moved=0;
+    if(giant.swing>0){
+      giant.swing-=dt;
+      const k=1-giant.swing/1.1, pun=Math.sin(Math.min(1,k*1.5)*Math.PI);
+      for(const a of giant.arms){a.sh.rotation.x=-2.1+3.0*pun;a.fo.rotation.x=-0.6+0.5*pun;}
+      g.rotation.x=0.30*pun;
+      if(!giant.hitDone&&k>0.55){
+        giant.hitDone=true;
+        // the ground shakes and anything close gets thrown
+        shake=Math.max(shake,0.9);
+        if(d<5.4*1){
+          if(P.duck||P.dodgeT>0.16)toast('You roll under it.',1100);
+          else{hurtPlayer(22);
+            const l=d||1;P.pos.x+=dx/l*2.4;P.pos.z+=dz/l*2.4;}
+        }
+        for(let i=0;i<22;i++){
+          const a=Math.random()*6.283,r=1+Math.random()*4;
+          spawnRubble(g.position.x+Math.cos(a)*r,0.3,g.position.z+Math.sin(a)*r,0.7,
+                      new THREE.MeshLambertMaterial({color:0x4b5a33}),1);
+        }
+      }
+      if(giant.swing<=0){
+        giant.swing=0;giant.hitDone=false;
+        giant.vuln=2.4;                      // it has to drag itself upright
+        toast('Now — while it is down!',1300);
+      }
+    }else{
+      // close in, then swing
+      if(d>3.4||hidden){
+        const ddx=giant.tx-g.position.x,ddz=giant.tz-g.position.z,dd=Math.hypot(ddx,ddz);
+        if(dd>1.2){
+          const sp=(giant.vuln>0?1.1:3.4)*dt;
+          let a=Math.atan2(ddx,ddz)-g.rotation.y;a=Math.atan2(Math.sin(a),Math.cos(a));
+          g.rotation.y+=a*Math.min(1,dt*1.6);
+          const st=Math.min(dd,sp),ux=ddx/dd,uz=ddz/dd;
+          g.position.x+=ux*st;g.position.z+=uz*st;
+          g.position.x=Math.max(-212,Math.min(212,g.position.x));
+          g.position.z=Math.max(-212,Math.min(212,g.position.z));
+          moved=st;
+        }
+      }else if(giant.vuln<=0&&giant.hitCd<=0){
+        giant.hitCd=3.4;giant.swing=1.1;giant.hitDone=false;
+        let a=Math.atan2(dx,dz)-g.rotation.y;a=Math.atan2(Math.sin(a),Math.cos(a));
+        g.rotation.y+=a*0.7;
+      }
+      g.rotation.x+=((giant.vuln>0?0.55:0)-g.rotation.x)*Math.min(1,dt*3);
+      if(giant.vuln>0){
+        // bent over, head low, hauling itself back up
+        for(const a of giant.arms){a.sh.rotation.x+=(0.85-a.sh.rotation.x)*Math.min(1,dt*4);
+                                   a.fo.rotation.x+=(-0.9-a.fo.rotation.x)*Math.min(1,dt*4);}
+      }else{
+        for(const a of giant.arms){a.sh.rotation.x+=(-0.3-a.sh.rotation.x)*Math.min(1,dt*3);
+                                   a.fo.rotation.x+=(-0.4-a.fo.rotation.x)*Math.min(1,dt*3);}
+      }
+    }
+    if(moved>0.0008){
+      giant.walk+=moved*0.9;
+      const a=Math.sin(giant.walk)*0.55;
+      giant.legs[0].hip.rotation.x=a;giant.legs[1].hip.rotation.x=-a;
+      for(const L of giant.legs)L.low.rotation.x=-Math.abs(L.hip.rotation.x)*0.6;
+      if(Math.sin(giant.walk)*Math.sin(giant.walk-0.1)<0)shake=Math.max(shake,Math.max(0,0.22-d*0.004));
+    }else{
+      const k=Math.min(1,dt*3);
+      for(const L of giant.legs){L.hip.rotation.x+=(0-L.hip.rotation.x)*k;L.low.rotation.x+=(0-L.low.rotation.x)*k;}
+    }
+    // the eyes and the cracks flare while it is open to a hit
+    const v=giant.vuln>0?1:0.35;
+    giant.eyeM.color.setRGB(v,0.30*v,0.10*v);
+    giant.glowM.color.setRGB(0.55+v*0.45,0.18*v+0.08,0.06);
+    const gy=groundAt(g.position.x,g.position.z,g.position.y+1.0);
+    g.position.y+=(gy-g.position.y)*Math.min(1,dt*6);
+    // its legs are solid; you cannot walk through it
+    giant.col.alive=true;
+    giant.col.x0=g.position.x-1.5;giant.col.x1=g.position.x+1.5;
+    giant.col.z0=g.position.z-1.3;giant.col.z1=g.position.z+1.3;
+    giant.col.y1=3.4;
+    $('gnt').textContent=giant.hp+' / '+giant.max+(giant.vuln>0?' — OPEN':'');
+  }
+
   // ================= Update =================
   const clock=new THREE.Clock();
   const stEl=$('st'),spEl=$('sp'),htEl=$('ht'),flEl=$('fl'),itEl=$('items');
@@ -2413,11 +2603,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
