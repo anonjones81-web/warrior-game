@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 89: shoulder past the giant</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 90: real sky light</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -84,7 +84,7 @@
   const renderer=new THREE.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-  renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+  renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.14;
   wrap.insertBefore(renderer.domElement,wrap.firstChild);
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x05070d);
@@ -95,9 +95,36 @@
   sun.position.set(-50,110,-30);sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
   const sc=sun.shadow.camera;sc.left=-34;sc.right=34;sc.top=34;sc.bottom=-34;sc.near=1;sc.far=320;
-  sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.022;
+  sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.022;sun.shadow.radius=2.4;
   sun.target=new THREE.Object3D();scene.add(sun.target);
   scene.add(sun);
+  // a faint fill from the far side: real nights are never pitch black on one side
+  const fill=new THREE.DirectionalLight(0x6f86b8,0.11);
+  fill.position.set(60,40,55);scene.add(fill);
+  // ---- the light the sky itself throws ----
+  // Without this, anything metal has nothing to reflect and renders almost black,
+  // which is why the armour and the truck looked like flat cut-outs. This builds a
+  // small picture of the sky and the ground and hands it to every material, so
+  // metal picks up the sky above and the earth below, the way it does outdoors.
+  {
+    const c=cvs(256,128),g=c.getContext('2d');
+    const sky=g.createLinearGradient(0,0,0,70);
+    sky.addColorStop(0,'#0b1430');sky.addColorStop(0.55,'#1a2747');sky.addColorStop(1,'#39415a');
+    g.fillStyle=sky;g.fillRect(0,0,256,70);
+    const grd=g.createLinearGradient(0,66,0,128);
+    grd.addColorStop(0,'#2a3326');grd.addColorStop(1,'#10140e');
+    g.fillStyle=grd;g.fillRect(0,66,256,62);
+    // the moon, and the glow it throws along the horizon
+    const mg=g.createRadialGradient(64,30,2,64,30,34);
+    mg.addColorStop(0,'rgba(226,236,255,0.95)');mg.addColorStop(1,'rgba(226,236,255,0)');
+    g.fillStyle=mg;g.fillRect(20,0,96,66);
+    const t=new THREE.CanvasTexture(c);
+    t.mapping=THREE.EquirectangularReflectionMapping;
+    const pm=new THREE.PMREMGenerator(renderer);
+    pm.compileEquirectangularShader();
+    scene.environment=pm.fromEquirectangular(t).texture;
+    pm.dispose();t.dispose();
+  }
   const V3=THREE.Vector3;
   
   // ================= World / collision =================
