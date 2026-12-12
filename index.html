@@ -34,12 +34,12 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 83: the giant</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 84: five minutes of plate</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; The giant turns a spear until it swings &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; The giant turns a spear until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
   </div>
   <div id="state" class="panel">Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
@@ -1995,7 +1995,10 @@
   // One of them is enormous. Its hide turns a spear: hits glance off until it
   // has swung and has to pull itself back up, and in that window it can be hurt.
   // A hundred good hits put it down.
-  const giant={hp:100,max:100,state:'roam',t:3,swing:0,vuln:0,down:0,walk:0,
+  // Five minutes of grace once it first lands a blow: it still connects and
+  // still throws him, but costs him nothing. After that it hurts.
+  const GRACE=300;
+  const giant={hp:100,max:100,grace:GRACE,started:false,state:'roam',t:3,swing:0,vuln:0,down:0,walk:0,
                tx:0,tz:0,roar:0,hitCd:0,stomp:0};
   {
     const S=4.2;
@@ -2086,6 +2089,16 @@
       return;
     }
     giant.hitCd=Math.max(0,giant.hitCd-dt);
+    // the clock only runs once the fight has actually started
+    if(giant.started&&giant.grace>0){
+      giant.grace-=dt;
+      if(giant.grace<=0){giant.grace=0;
+        toast('The plate is spent. It will hurt you now.',4500);}
+      else if(Math.ceil(giant.grace)%60===0&&Math.ceil(giant.grace)!==giant.lastCall){
+        giant.lastCall=Math.ceil(giant.grace);
+        toast(Math.round(giant.grace/60)+(giant.grace>90?' minutes':' minute')+' of plate left.',2000);
+      }
+    }
     giant.vuln=Math.max(0,giant.vuln-dt);
     const dx=P.pos.x-g.position.x,dz=P.pos.z-g.position.z,d=Math.hypot(dx,dz);
     // it is far too big to lose him for long: a bush slows it, nothing more
@@ -2102,8 +2115,14 @@
         shake=Math.max(shake,0.9);
         if(d<5.4*1){
           if(P.duck||P.dodgeT>0.16)toast('You roll under it.',1100);
-          else{hurtPlayer(22);
-            const l=d||1;P.pos.x+=dx/l*2.4;P.pos.z+=dz/l*2.4;}
+          else{
+            // the first blow starts the clock
+            if(!giant.started){giant.started=true;
+              toast('It has you. The plate holds — for five minutes.',4000);}
+            const l=d||1;P.pos.x+=dx/l*2.4;P.pos.z+=dz/l*2.4;
+            if(giant.grace>0)toast('It lands, and the plate holds.',1200);
+            else hurtPlayer(22);
+          }
         }
         for(let i=0;i<22;i++){
           const a=Math.random()*6.283,r=1+Math.random()*4;
@@ -2166,7 +2185,12 @@
     giant.col.x0=g.position.x-1.5;giant.col.x1=g.position.x+1.5;
     giant.col.z0=g.position.z-1.3;giant.col.z1=g.position.z+1.3;
     giant.col.y1=3.4;
-    $('gnt').textContent=giant.hp+' / '+giant.max+(giant.vuln>0?' — OPEN':'');
+    const gm=Math.floor(giant.grace/60),gs=Math.floor(giant.grace%60);
+    $('gnt').textContent=giant.hp+' / '+giant.max
+      +(giant.vuln>0?' — OPEN':'')
+      +(giant.started
+         ? (giant.grace>0?' · plate '+gm+':'+(gs<10?'0':'')+gs:' · plate spent')
+         : ' · plate ready');
   }
 
   // ================= Update =================
