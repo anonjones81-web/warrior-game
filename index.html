@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 85: the truck</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 86: the fixed view</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -2398,9 +2398,8 @@
     truck.g.rotation.y=truck.heading;
     for(const w of truck.wheels)w.rotation.x-=truck.speed*dt*1.6;
     // the gun follows where you look, and fires on X
-    let want=camYaw-truck.heading;
-    want=Math.atan2(Math.sin(want),Math.cos(want));
-    truck.turret+=(want-truck.turret)*Math.min(1,dt*5);
+    // the gun looks where the truck is going, not where you are looking
+    truck.turret+=(0-truck.turret)*Math.min(1,dt*6);
     truck.tur.rotation.y=truck.turret;
     truck.tur.position.z=0.72-truck.recoil*0.09;
     if(GUN.firing)truckFire();
@@ -2828,6 +2827,14 @@
   let camRecentreRate=0;
   function updateCamera(){
     if(freezeCam)return;
+    if(truck.inIt){
+      // in the cab the view is bolted on behind it: it swings round once and then
+      // sits still, however much you move the mouse
+      const want=truck.heading+Math.PI;
+      let d=want-camYaw;d=Math.atan2(Math.sin(d),Math.cos(d));
+      camYaw+=d*0.16;
+      camPitch+=(-0.13-camPitch)*0.12;
+    }
     const tx=P.pos.x,ty=P.pos.y+(truck.inIt?2.6:1.6),tz=P.pos.z;
     const ux=Math.sin(camYaw)*Math.cos(camPitch),uy=Math.sin(camPitch),uz=Math.cos(camYaw)*Math.cos(camPitch);
     const DMAX=truck.inIt?11:5;
