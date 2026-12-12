@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 87: view tipped up</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 88: the diagonal cab view</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -2833,7 +2833,7 @@
       const want=truck.heading+Math.PI;
       let d=want-camYaw;d=Math.atan2(Math.sin(d),Math.cos(d));
       camYaw+=d*0.16;
-      camPitch+=(-0.13-camPitch)*0.12;
+      camPitch+=(0.34-camPitch)*0.12;   // up high, looking down at it on a slant
     }
     const tx=P.pos.x,ty=P.pos.y+(truck.inIt?2.6:1.6),tz=P.pos.z;
     const ux=Math.sin(camYaw)*Math.cos(camPitch),uy=Math.sin(camPitch),uz=Math.cos(camYaw)*Math.cos(camPitch);
@@ -2852,7 +2852,7 @@
     camera.position.set(tx+ux*camD,cy,tz+uz*camD);
     if(shake>0.001){camera.position.x+=(Math.random()-0.5)*shake;camera.position.y+=(Math.random()-0.5)*shake;camera.position.z+=(Math.random()-0.5)*shake;}
     // in the cab the view is tipped up a little, so you see the road ahead and not the bonnet
-    camera.lookAt(tx,ty+(truck.inIt?1.35:0),tz);
+    camera.lookAt(tx,ty,tz);
     // at arm's length he fills the screen and you cannot see the room
     warrior.visible=!truck.inIt&&camD>0.95;
     skyDome.position.copy(camera.position);
