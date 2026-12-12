@@ -34,14 +34,14 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 79: the forest, with animals</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 80: poachers in the wood</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; V recentres the view
+    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; F calls the animals to follow &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Cannon: <span id="gun">ready</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -1162,7 +1162,9 @@
     if(e.repeat)return;
     if(e.code==='KeyR')respawn();
     if(e.code==='KeyF'&&!e.repeat&&(mission.phase==='active'||mission.phase==='free')){
-      const b=findBreakable();if(b)breakIt(b);
+      const b=findBreakable();
+      if(b)breakIt(b);              // a window in front of him still comes first
+      else callBeasts();
     }
     if(e.code==='KeyE'&&mission.phase==='active')interact();
     if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief')startMission();}
@@ -1263,7 +1265,9 @@
   // a spear outreaches a blade: a straight thrust, then a wide sweep of the shaft
   const MOVES=[{reach:3.0,arc:0.55,hits:1},{reach:2.7,arc:-0.25,hits:1}];
   function applyStrike(){
-    shake=Math.max(shake,0.10);        // nothing out there to hit
+    const m=MOVES[P.combo],fx=Math.sin(P.face),fz=Math.cos(P.face);
+    if(knockPoachers(P.pos.x,P.pos.z,m.reach,fx,fz,m.arc))shake=Math.max(shake,0.18);
+    else shake=Math.max(shake,0.10);
   }
   function hurtPlayer(n){
     if(P.inv>0)return;
@@ -1363,6 +1367,16 @@
       }
     }
     if(hit){len=GUN.range;GUN.wallCd=0.2;}
+    // the bolt knocks down anyone standing in it
+    for(const p of poachers){
+      if(p.down)continue;
+      const dx2=p.g.position.x-ox,dz2=p.g.position.z-oz;
+      const along=dx2*fx+dz2*fz;
+      if(along<0||along>len)continue;
+      if(Math.abs(dx2*fz-dz2*fx)>GUN.wide)continue;
+      p.down=0.001;p.state='out';
+      if(p.target){p.target.hunter=null;p.target=null;}
+    }
     // the bolt itself, and the flash
     const m=new THREE.Mesh(boltGeo,boltMat.clone());
     m.position.set(ox+fx*len/2,oy,oz+fz*len/2);
@@ -1487,16 +1501,50 @@
       if(!ok)continue;
       const b=makeBeast(sp);
       b.g.position.set(x,0,z);b.g.rotation.y=Math.random()*6.283;
-      b.tx=x;b.tz=z;beasts.push(b);
+      b.tx=x;b.tz=z;b.hunter=null;beasts.push(b);
     }
   }
   function updateBeasts(dt){
     for(const b of beasts){
       const g=b.g,sp=b.spec;
+      if(b.state==='gone'){           // lying where he dropped it
+        b.down=Math.min(1,(b.down||0)+dt*2.6);
+        g.rotation.z=-Math.PI/2*b.down;
+        continue;
+      }
+      if(b.state==='saved'){
+        const k=Math.min(1,dt*6);
+        for(const L of b.legs){L.hip.rotation.x+=(0-L.hip.rotation.x)*k;L.low.rotation.x+=(0-L.low.rotation.x)*k;}
+        b.head.rotation.x+=(1.1-b.head.rotation.x)*Math.min(1,dt*2);
+        continue;
+      }
+      if(b.state==='follow'){
+        // in behind you, and safe the moment they are inside the fence
+        if(inSanctuary(g.position.x,g.position.z)){
+          b.state='saved';toast('That one is inside the fence.',2000);continue;
+        }
+        const fx2=P.pos.x-g.position.x,fz2=P.pos.z-g.position.z,fd=Math.hypot(fx2,fz2);
+        if(fd>2.6){
+          const spd=Math.min(fd,(fd>8?9.0:5.0)*dt);
+          let a2=Math.atan2(fx2,fz2)-g.rotation.y;a2=Math.atan2(Math.sin(a2),Math.cos(a2));
+          g.rotation.y+=a2*Math.min(1,dt*7);
+          const nx2=g.position.x+fx2/fd*spd,nz2=g.position.z+fz2/fd*spd;
+          if(!blockedAt(nx2,g.position.z,g.position.y))g.position.x=nx2;
+          if(!blockedAt(g.position.x,nz2,g.position.y))g.position.z=nz2;
+          b.walk+=spd*3.4;
+          const a3=Math.sin(b.walk)*0.7;
+          b.legs[0].hip.rotation.x=a3;b.legs[3].hip.rotation.x=a3;
+          b.legs[1].hip.rotation.x=-a3;b.legs[2].hip.rotation.x=-a3;
+          for(const L of b.legs)L.low.rotation.x=-Math.abs(L.hip.rotation.x)*0.55;
+        }
+        continue;
+      }
       const dx=P.pos.x-g.position.x,dz=P.pos.z-g.position.z;
       const d=Math.hypot(dx,dz);
       // anything loud nearby sends them off
       if(d<sp.flee||(GUN.firing&&d<sp.flee*2.6))b.fear=Math.max(b.fear,1.6);
+      if(b.hunter&&!b.hunter.down&&Math.hypot(b.hunter.g.position.x-g.position.x,b.hunter.g.position.z-g.position.z)<11)
+        b.fear=Math.max(b.fear,0.9);
       b.fear=Math.max(0,b.fear-dt);
       let moved=0,running=false;
       if(b.fear>0){
@@ -1599,6 +1647,162 @@
       birds.mesh.setMatrixAt(i,bM);
     }
     birds.mesh.instanceMatrix.needsUpdate=true;
+  }
+
+  // ================= poachers, and the sanctuary =================
+  // Eight of them are out in the wood after the deer. Knock one down with the
+  // spear or the cannon and whatever it was stalking is let off. F calls the
+  // animals near you to follow; walk them inside the fence and they are safe.
+  const SANC={x:0,z:10,r:15};
+  {
+    const postM=M(0x5a4530,0.95,0),railM=M(0x6b5438,0.95,0),signM=M(0x8a6a3e,0.9,0);
+    const gateA=Math.PI*1.5;                       // the way in faces the spawn
+    for(let i=0;i<40;i++){
+      const a=i/40*6.283;
+      if(Math.abs(Math.atan2(Math.sin(a-gateA),Math.cos(a-gateA)))<0.30)continue;  // gateway
+      const x=SANC.x+Math.cos(a)*SANC.r, z=SANC.z+Math.sin(a)*SANC.r;
+      const p=mesh(new THREE.BoxGeometry(0.16,1.65,0.16),postM,x,0.82,z);
+      p.rotation.y=a;p.castShadow=true;scene.add(p);
+      // two rails to the next post round
+      const a2=(i+1)/40*6.283;
+      if(Math.abs(Math.atan2(Math.sin(a2-gateA),Math.cos(a2-gateA)))<0.30)continue;
+      const x2=SANC.x+Math.cos(a2)*SANC.r, z2=SANC.z+Math.sin(a2)*SANC.r;
+      const len=Math.hypot(x2-x,z2-z);
+      for(const y of [0.55,1.15]){
+        const r=mesh(new THREE.BoxGeometry(0.08,0.10,len),railM,(x+x2)/2,y,(z+z2)/2);
+        r.rotation.y=Math.atan2(x2-x,z2-z);r.castShadow=true;scene.add(r);
+      }
+      addCollider(Math.min(x,x2)-0.2,Math.max(x,x2)+0.2,0,1.3,Math.min(z,z2)-0.2,Math.max(z,z2)+0.2);
+    }
+    // a board over the gate
+    { const gx=SANC.x+Math.cos(gateA)*SANC.r, gz=SANC.z+Math.sin(gateA)*SANC.r;
+      for(const sd of [-1,1]){
+        const p=mesh(new THREE.BoxGeometry(0.22,3.0,0.22),postM,gx-Math.sin(gateA)*sd*2.3,1.5,gz+Math.cos(gateA)*sd*2.3);
+        p.castShadow=true;scene.add(p); }
+      const b=mesh(new THREE.BoxGeometry(0.16,0.55,4.8),signM,gx,2.75,gz);
+      b.rotation.y=Math.atan2(Math.cos(gateA),-Math.sin(gateA));b.castShadow=true;scene.add(b); }
+  }
+  function inSanctuary(x,z){return Math.hypot(x-SANC.x,z-SANC.z)<SANC.r-0.8;}
+
+  const poachers=[];
+  {
+    const SPOTS=[[-62,-48],[70,36],[-30,96],[104,-70],[-110,20],[46,-120],[-84,-110],[128,96]];
+    for(let i=0;i<SPOTS.length;i++){
+      const g=makePerson(0x4a4a3a,0x33332a,0x241c14);
+      // a rifle slung in the right hand, so you can tell them from anyone else
+      const gun=new THREE.Group();
+      gun.add(mesh(new THREE.BoxGeometry(0.052,0.070,0.92),M(0x2a241c,0.8,0.1),0,0,0.18));
+      gun.add(mesh(new THREE.CylinderGeometry(0.019,0.017,0.80,8),M(0x4a4e54,0.4,0.8),0,0.035,0.62));
+      gun.children[1].rotation.x=Math.PI/2;
+      gun.add(mesh(new THREE.BoxGeometry(0.046,0.130,0.060),M(0x2a241c,0.8,0.1),0,-0.085,-0.05));
+      gun.position.set(0.30,1.12,0.10);gun.rotation.set(0.25,0.18,0);
+      gun.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+      g.add(gun);
+      // a cap, so they read as people rather than hikers
+      g.add(mesh(new THREE.BoxGeometry(0.215,0.055,0.230),M(0x33301f,0.95,0),0,1.690,0.010));
+      g.add(mesh(new THREE.BoxGeometry(0.205,0.030,0.090),M(0x33301f,0.95,0),0,1.672,0.128));
+      g.position.set(SPOTS[i][0],0,SPOTS[i][1]);scene.add(g);
+      poachers.push({g,gun,state:'hunt',target:null,aim:0,walk:0,down:0,t:Math.random()*3,
+                     delay:10+i*7});   // they do not all start at once
+    }
+  }
+  function poacherNearestBeast(p){
+    let best=null,bd=34;
+    for(const b of beasts){
+      if(b.state==='saved'||b.state==='gone')continue;
+      const d=Math.hypot(b.g.position.x-p.g.position.x,b.g.position.z-p.g.position.z);
+      if(d<bd){bd=d;best=b;}
+    }
+    return [best,bd];
+  }
+  function knockPoachers(x,z,r,fx,fz,arc){
+    let n=0;
+    for(const p of poachers){
+      if(p.down)continue;
+      const dx=p.g.position.x-x,dz=p.g.position.z-z,d=Math.hypot(dx,dz);
+      if(d>r)continue;
+      if(arc!==undefined&&(dx*fx+dz*fz)/(d||1)<arc)continue;
+      p.down=0.001;p.state='out';
+      if(p.target){p.target.hunter=null;p.target=null;}
+      n++;
+    }
+    if(n)toast(n>1?(n+' of them are down.'):'He is out cold.',1800);
+    return n;
+  }
+  function poachersLeft(){let n=0;for(const p of poachers)if(!p.down)n++;return n;}
+  function beastTally(){
+    let safe=0,lost=0,fol=0;
+    for(const b of beasts){if(b.state==='saved')safe++;else if(b.state==='gone')lost++;else if(b.state==='follow')fol++;}
+    return {safe,lost,fol};
+  }
+  function callBeasts(){
+    let n=0;for(const b of beasts)if(b.state==='follow')n++;
+    if(n){for(const b of beasts)if(b.state==='follow')b.state='graze';
+      toast('You let them go.',1800);return;}
+    let called=0;
+    for(const b of beasts){
+      if(b.state==='saved'||b.state==='gone')continue;
+      const d=Math.hypot(b.g.position.x-P.pos.x,b.g.position.z-P.pos.z);
+      if(d>30)continue;
+      b.state='follow';b.fear=0;called++;
+    }
+    toast(called?(called+' of them will follow you now.')
+                :'You call softly. Nothing close enough to hear.',2400);
+  }
+  function updatePoachers(dt){
+    for(const p of poachers){
+      const g=p.g;
+      if(p.down){
+        p.down=Math.min(1,p.down+dt*3.0);
+        g.rotation.x=-Math.PI/2*p.down;
+        g.userData.arms[0].rotation.x=0.3;g.userData.arms[1].rotation.x=-0.3;
+        continue;
+      }
+      if(p.delay>0){                     // still working his way in
+        p.delay-=dt;
+        const k=Math.min(1,dt*6);
+        for(const n of g.userData.legs)n.rotation.x+=(0-n.rotation.x)*k;
+        continue;
+      }
+      const [b,bd]=poacherNearestBeast(p);
+      if(!b){ // nothing about: stand and wait
+        const k=Math.min(1,dt*6);
+        for(const n of g.userData.legs)n.rotation.x+=(0-n.rotation.x)*k;
+        continue;
+      }
+      if(p.target!==b){ if(p.target)p.target.hunter=null; p.target=b; }
+      b.hunter=p;
+      const dx=b.g.position.x-g.position.x,dz=b.g.position.z-g.position.z;
+      g.rotation.y=Math.atan2(dx,dz);
+      if(bd>30){
+        // too far even for him: close the distance
+        const sp=2.4*dt,d=Math.hypot(dx,dz)||1;
+        const nx=g.position.x+dx/d*sp,nz=g.position.z+dz/d*sp;
+        if(!blockedAt(nx,g.position.z,g.position.y))g.position.x=nx;
+        if(!blockedAt(g.position.x,nz,g.position.y))g.position.z=nz;
+        p.walk+=dt*7;
+        const a=Math.sin(p.walk)*0.5;
+        g.userData.legs[0].rotation.x=a;g.userData.legs[1].rotation.x=-a;
+        g.userData.arms[0].rotation.x=-a*0.5;
+        p.aim=0;
+      }else{
+        // in range: rifle up, and he only needs it to hold still
+        p.aim+=dt;
+        if(bd>34)p.aim=Math.max(0,p.aim-dt*2.2);     // it bolted: he has to settle again
+        g.userData.legs[0].rotation.x=0;g.userData.legs[1].rotation.x=0;
+        g.userData.arms[0].rotation.x=-1.45;g.userData.arms[1].rotation.x=-1.30;
+        if(p.aim>9.0){
+          p.aim=0;b.state='gone';b.hunter=null;p.target=null;
+          bloodSpray(b.g.position.x,b.g.position.y+0.9,b.g.position.z,0,1,8,1.2);
+          toast('He got one. Stop the others.',2600);
+        }
+      }
+      const gy=groundAt(g.position.x,g.position.z,g.position.y+0.4);
+      g.position.y+=(gy-g.position.y)*Math.min(1,dt*8);
+    }
+    const t=beastTally();
+    $('ani').textContent=t.safe+' safe, '+t.lost+' lost'+(t.fol?' ('+t.fol+' with you)':'')
+      +' · '+poachersLeft()+' still out there';
   }
 
   // ================= Update =================
@@ -2035,11 +2239,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateCannon(dt);updateBeasts(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateCannon(dt);updateBeasts(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,GUN,fireCannon,bolts,beasts,birds,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,GUN,fireCannon,bolts,beasts,birds,poachers,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
