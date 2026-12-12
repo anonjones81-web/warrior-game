@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 91: a face, no helmet</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 92: skin, eyes, hair</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -708,13 +708,71 @@
   const M=(c,r,m)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
   const suit=new THREE.MeshStandardMaterial({map:texRobe,roughness:0.33,metalness:0.78}),
         suit2=new THREE.MeshStandardMaterial({map:texRobe2,roughness:0.31,metalness:0.82}),
-        skin=M(0x8a7050,0.95,0),
+        skin=(()=>{
+          // Flat paint reads as plastic. Real skin is uneven: blotches of blood
+          // colour under it, pores, and a faint sheen. This paints that, plus a
+          // matching bump map so the pores actually catch the light.
+          const c=cvs(512,512),g=c.getContext('2d');
+          g.fillStyle='#a4815e';g.fillRect(0,0,512,512);
+          for(let i=0;i<900;i++){            // blood and tone under the surface
+            const x=rr()*512,y=rr()*512,r=14+rr()*62;
+            const gr=g.createRadialGradient(x,y,0,x,y,r);
+            const warm=rr()<0.55;
+            gr.addColorStop(0,warm?'rgba(172,118,94,0.055)':'rgba(150,128,98,0.045)');
+            gr.addColorStop(1,'rgba(0,0,0,0)');
+            g.fillStyle=gr;g.beginPath();g.arc(x,y,r,0,6.283);g.fill();
+          }
+          for(let i=0;i<26000;i++){          // pores and freckling
+            const x=rr()*512,y=rr()*512;
+            g.fillStyle='rgba('+(120+rr()*56|0)+','+(88+rr()*44|0)+','+(66+rr()*34|0)+','+(0.02+rr()*0.055).toFixed(2)+')';
+            g.fillRect(x,y,0.8+rr()*1.5,0.8+rr()*1.5);
+          }
+          const b=cvs(512,512),bg=b.getContext('2d');
+          bg.fillStyle='#808080';bg.fillRect(0,0,512,512);
+          for(let i=0;i<30000;i++){
+            const x=rr()*512,y=rr()*512,v=rr()<0.5?0:255;
+            bg.fillStyle='rgba('+v+','+v+','+v+',0.16)';
+            bg.beginPath();bg.arc(x,y,0.5+rr()*1.3,0,6.283);bg.fill();
+          }
+          const m=new THREE.MeshStandardMaterial({map:mkTex(c,1,1),bumpMap:mkTex(b,2,2),
+            bumpScale:0.0012,roughness:0.56,metalness:0.0});
+          m.bumpMap.encoding=THREE.LinearEncoding;
+          return m;})(),
         leather=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.36,metalness:0.74}),
         steel=M(0xb9c0c8,0.35,0.35),
         linen=new THREE.MeshStandardMaterial({map:texLinen,roughness:0.40,metalness:0.70}),
         gold=M(0xc6ccd4,0.34,0.38),
         white=new THREE.MeshBasicMaterial({color:0xcfd8e6}),
-        sclera=M(0xf2efe8,0.5,0),iris=M(0x4a6b52,0.4,0),pupil=M(0x120f0c,0.5,0),
+        sclera=(()=>{   // not pure white: it is warm, and it has veins in it
+          const c=cvs(128,128),g=c.getContext('2d');
+          g.fillStyle='#efe9df';g.fillRect(0,0,128,128);
+          for(let i=0;i<70;i++){
+            g.strokeStyle='rgba('+(176+rr()*40|0)+',90,86,'+(0.07+rr()*0.16).toFixed(2)+')';
+            g.lineWidth=0.4+rr()*0.9;g.beginPath();
+            let x=rr()*128,y=rr()*128;g.moveTo(x,y);
+            for(let k=0;k<4;k++){x+=(rr()-0.5)*22;y+=(rr()-0.5)*22;g.lineTo(x,y);}
+            g.stroke();
+          }
+          const sh=g.createRadialGradient(64,64,22,64,64,64);
+          sh.addColorStop(0,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(92,74,60,0.42)');
+          g.fillStyle=sh;g.fillRect(0,0,128,128);
+          return new THREE.MeshStandardMaterial({map:mkTex(c),roughness:0.26,metalness:0});})(),
+        iris=(()=>{      // fibres running out from the pupil, and a dark ring round the edge
+          const c=cvs(128,128),g=c.getContext('2d');
+          g.fillStyle='#2d4a38';g.fillRect(0,0,128,128);
+          for(let i=0;i<260;i++){
+            const a=rr()*6.283,r0=16+rr()*10,r1=52+rr()*10;
+            g.strokeStyle='rgba('+(70+rr()*110|0)+','+(104+rr()*90|0)+','+(66+rr()*70|0)+','+(0.18+rr()*0.5).toFixed(2)+')';
+            g.lineWidth=0.7+rr()*1.7;g.beginPath();
+            g.moveTo(64+Math.cos(a)*r0,64+Math.sin(a)*r0);
+            g.lineTo(64+Math.cos(a)*r1,64+Math.sin(a)*r1);g.stroke();
+          }
+          g.strokeStyle='rgba(14,20,16,0.88)';g.lineWidth=11;
+          g.beginPath();g.arc(64,64,57,0,6.283);g.stroke();
+          return new THREE.MeshStandardMaterial({map:mkTex(c),roughness:0.22,metalness:0});})(),
+        pupil=M(0x05060a,0.14,0),
+        corneaM=new THREE.MeshPhysicalMaterial({color:0xffffff,transparent:true,opacity:0.30,
+          roughness:0.02,metalness:0,envMapIntensity:2.4}),
         brow=M(0x3a2a1c,0.95,0),
         maskM=new THREE.MeshStandardMaterial({map:texMask,roughness:0.30,metalness:0.84}),
         maskM2=M(0x4a4f56,0.5,0.3),lip=M(0x9a6a56,0.8,0),skin2=M(0x7d6447,0.95,0);
@@ -780,11 +838,11 @@
     // cheekbones, set high and wide
     for(const sx of [-1,1])head.add(ball(0.036,skin,sx*0.050,-0.010,0.044,0.80,0.66,0.86));
     // the jaw, tapering forward to the chin
-    head.add(ball(0.074,skin2,0,-0.052,0.014,0.82,0.66,0.88));
-    head.add(ball(0.036,skin2,0,-0.080,0.052,0.76,0.70,0.80));           // chin
-    for(const sx of [-1,1])head.add(ball(0.032,skin2,sx*0.054,-0.044,0.020,0.70,0.88,0.86));  // jaw corners
+    head.add(ball(0.070,skin2,0,-0.046,0.016,0.76,0.60,0.84));
+    head.add(ball(0.028,skin2,0,-0.074,0.050,0.72,0.62,0.70));           // chin
+    for(const sx of [-1,1])head.add(ball(0.024,skin2,sx*0.050,-0.032,0.012,0.58,0.80,0.74));  // jaw corners
     // a day or two of stubble along the jaw, so it is not a smooth doll
-    head.add(ball(0.066,stubbleM,0,-0.058,0.022,0.80,0.44,0.86));
+    head.add(ball(0.060,stubbleM,0,-0.050,0.024,0.74,0.38,0.80));
     // the nose: bridge, tip, nostrils
     { const br=seg(0.0072,0.0135,0.056,skin);br.position.set(0,0.028,0.0765);
       br.rotation.x=-0.26;br.scale.z=0.80;head.add(br); }
@@ -798,6 +856,7 @@
       head.add(ball(0.0132,sclera,sx*0.032,0.008,0.070,1.0,0.86,1.0));
       head.add(ball(0.0062,iris,sx*0.033,0.007,0.0785,1.0,1.0,0.7));
       head.add(ball(0.0029,pupil,sx*0.033,0.007,0.0815,1.0,1.0,0.7));
+      head.add(ball(0.0138,corneaM,sx*0.032,0.008,0.0706,1.0,0.88,1.06));   // the wet surface
       // lids above and below, so it is an eye in a socket and not a ball stuck on
       head.add(ball(0.0168,skin,sx*0.032,0.0175,0.0665,1.04,0.52,1.0));
       head.add(ball(0.0150,skin2,sx*0.032,-0.0025,0.0675,1.02,0.42,0.98));
@@ -814,6 +873,21 @@
     head.add(ball(0.101,hairM,0,0.028,-0.020,0.93,1.06,1.00));
     head.add(ball(0.089,hairM,0,-0.004,-0.058,0.92,0.96,0.78));
     for(const sx of [-1,1])head.add(ball(0.040,hairM,sx*0.072,0.014,-0.026,0.54,1.10,1.02));
+    // clumps laid over the top, so it has a surface instead of being one smooth lump
+    for(let i=0;i<30;i++){
+      const a=(i/30)*6.283, t=0.30+((i*7)%11)/11*0.68;
+      const rx=Math.cos(a)*0.080*t, rz=Math.sin(a)*0.084*t-0.022;
+      if(rz>0.034)continue;                       // nothing across the forehead
+      const y=0.058+0.046*(1-t)-((i*5)%7)/7*0.014;
+      const cl=ball(0.017+((i*3)%5)/5*0.010,hairM,rx,y,rz,1.0,0.50+((i*11)%6)/6*0.26,1.20);
+      cl.rotation.y=a;cl.rotation.z=(((i*13)%9)/9-0.5)*0.45;head.add(cl);
+    }
+    // the hairline itself, a shallow arc well above the brow
+    for(let i=0;i<11;i++){
+      const u=(i/10-0.5)*2;
+      head.add(ball(0.0112,hairM,u*0.062,0.086-u*u*0.010,0.028-u*u*0.022,1.0,0.46,0.62));
+    }
+    for(const sx of [-1,1])head.add(ball(0.013,hairM,sx*0.080,0.022,0.004,0.40,1.25,0.74));
   }
   // --- the torch: a lamp on a headband, and the beam it throws ---
   const torch={on:true};
