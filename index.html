@@ -35,7 +35,7 @@
 <div id="wrap">
   <div id="fade" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40"></div>
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 107: a volcanic world</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 108: five lands, and birds to hunt</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -218,6 +218,26 @@
         g.fillStyle=disc;g.beginPath();g.arc(sx2,sy,rad,0,7);g.fill();
       } }
     const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;})();
+  const skyTexClear=(()=>{
+    const c=cvs(1024,512),g=c.getContext('2d');
+    const gr=g.createLinearGradient(0,0,0,512);
+    gr.addColorStop(0,'#2f6fc4');gr.addColorStop(0.42,'#6ba3dd');
+    gr.addColorStop(0.72,'#b9d6ef');gr.addColorStop(1,'#e2eef7');
+    g.fillStyle=gr;g.fillRect(0,0,1024,512);
+    for(let i=0;i<40;i++){
+      const x=rr()*1024,y=40+rr()*240,w=70+rr()*210,h=16+rr()*44;
+      const cg=g.createRadialGradient(x,y,2,x,y,w);
+      cg.addColorStop(0,'rgba(255,255,255,'+(0.30+rr()*0.44).toFixed(2)+')');
+      cg.addColorStop(1,'rgba(255,255,255,0)');
+      g.fillStyle=cg;g.save();g.translate(x,y);g.scale(1,h/w);
+      g.beginPath();g.arc(0,0,w,0,7);g.fill();g.restore();
+    }
+    { const sx2=742,sy=96;
+      const hg=g.createRadialGradient(sx2,sy,4,sx2,sy,165);
+      hg.addColorStop(0,'rgba(255,250,228,0.95)');hg.addColorStop(1,'rgba(255,250,228,0)');
+      g.fillStyle=hg;g.beginPath();g.arc(sx2,sy,165,0,7);g.fill();
+      g.fillStyle='#fffdf4';g.beginPath();g.arc(sx2,sy,24,0,7);g.fill(); }
+    const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;})();
   const skyDome=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false,depthWrite:false}));
   skyDome.renderOrder=-1;skyDome.frustumCulled=false;scene.add(skyDome);
   try{const pm=new THREE.PMREMGenerator(renderer);const es=new THREE.Scene();
@@ -307,6 +327,19 @@
     const u=xf*xf*(3-2*xf),v=zf*zf*(3-2*zf);
     const a=hash2(xi,zi),b=hash2(xi+1,zi),c2=hash2(xi,zi+1),d=hash2(xi+1,zi+1);
     return (a*(1-u)+b*u)*(1-v)+(c2*(1-u)+d*u)*v;
+  }
+  // ---- the lands ----
+  // Which land you are in is decided on a very large scale, so a region runs for
+  // the better part of a kilometre and you have to walk a good way to leave it.
+  // Home is always volcanic; the rest is up to the noise.
+  const LANDS=['volcanic','snow','desert','forest','ash'];
+  function landAt(x,z){
+    if(Math.hypot(x,z)<540)return 0;                 // home ground stays volcanic
+    const n=vnoise(x/2100+31.7,z/2100-18.4);
+    const m=vnoise(x/1250-9.3,z/1250+22.1)*0.34;
+    const v=(n*0.78+m)%1;
+    const i=Math.floor(v*LANDS.length*1.0001);
+    return Math.max(0,Math.min(LANDS.length-1,i));
   }
   const HOME_FLAT=84, HOME_EDGE=158;     // the valley he builds in stays level
   function mountainHeight(x,z){
@@ -568,6 +601,68 @@
     // same place always comes out the same however many times you walk past.
     // ---------------------------------------------------------------
     const CH=64, VIEW=4, SEG=22;              // metres per square, squares each way
+    // One set of materials per land. The ground texture is painted once each,
+    // from the same recipe with different colours in it.
+    function landGround(base,blotchA,blotchB,speck,lineA,lineB,glow){
+      const c=cvs(256,256),g=c.getContext('2d');
+      g.fillStyle=base;g.fillRect(0,0,256,256);
+      for(let i=0;i<80;i++){const x=rr()*256,y=rr()*256,r=12+rr()*44;
+        const cg=g.createRadialGradient(x,y,1,x,y,r);
+        cg.addColorStop(0,rr()<0.5?blotchA:blotchB);cg.addColorStop(1,'rgba(0,0,0,0)');
+        g.fillStyle=cg;g.beginPath();g.arc(x,y,r,0,7);g.fill();}
+      for(let i=0;i<1500;i++){const x=rr()*256,y=rr()*256,w=8+rr()*30;
+        g.strokeStyle=rr()<0.5?lineA:lineB;g.lineWidth=0.7+rr()*1.7;
+        g.beginPath();g.moveTo(x,y);
+        g.bezierCurveTo(x+w*0.3,y-2,x+w*0.7,y+2,x+w,y+(rr()-0.5)*3);g.stroke();}
+      for(let i=0;i<2600;i++){const x=rr()*256,y=rr()*256;
+        g.fillStyle=speck(rr());g.fillRect(x,y,0.8+rr()*1.7,0.8+rr()*1.7);}
+      const m=new THREE.MeshStandardMaterial({map:mkTex(c,90,90),roughness:0.94,metalness:0});
+      if(glow){m.emissiveMap=lavaGlowTex;m.emissive=new THREE.Color(0xffffff);
+               m.emissiveIntensity=0.30;}
+      return m;
+    }
+    const LANDMAT=[
+      { // volcanic
+        ground:groundM,
+        pine:pineM,pine2:pineM2,leaf:leafM,leaf2:leafM2,rock:rockM,bush:bushM,trunk:trunkM,
+        kind:'column',lava:true },
+      { // snow
+        ground:landGround('#e9eef6','rgba(255,255,255,0.75)','rgba(176,196,224,0.42)',
+          r=>r<0.18?'rgba(255,255,255,0.95)':'rgba(190,206,228,0.26)',
+          'rgba(255,255,255,0.22)','rgba(200,214,234,0.18)'),
+        pine:new THREE.MeshStandardMaterial({color:0x1d3328,roughness:0.95,metalness:0}),pine2:new THREE.MeshStandardMaterial({color:0x24402f,roughness:0.95,metalness:0}),
+        leaf:new THREE.MeshStandardMaterial({color:0xdfe8f2,roughness:0.92,metalness:0}),leaf2:new THREE.MeshStandardMaterial({color:0xeef3fa,roughness:0.92,metalness:0}),
+        rock:new THREE.MeshStandardMaterial({color:0xb9bfc9,roughness:0.92,metalness:0}),bush:new THREE.MeshStandardMaterial({color:0xe4ebf4,roughness:0.95,metalness:0}),
+        trunk:new THREE.MeshStandardMaterial({map:barkTex,color:0x8a7a68,roughness:0.95}),
+        kind:'pine' },
+      { // desert
+        ground:landGround('#c79a5e','rgba(222,186,134,0.70)','rgba(150,106,62,0.45)',
+          r=>r<0.08?'rgba(255,244,214,0.9)':'rgba(176,132,82,0.26)',
+          'rgba(238,208,164,0.26)','rgba(132,92,54,0.18)'),
+        pine:new THREE.MeshStandardMaterial({color:0xa9733f,roughness:0.97,metalness:0}),pine2:new THREE.MeshStandardMaterial({color:0x8d5c31,roughness:0.97,metalness:0}),
+        leaf:new THREE.MeshStandardMaterial({color:0x6d7a46,roughness:0.95,metalness:0}),leaf2:new THREE.MeshStandardMaterial({color:0x58683c,roughness:0.95,metalness:0}),
+        rock:new THREE.MeshStandardMaterial({color:0x9a6a40,roughness:0.96,metalness:0}),bush:new THREE.MeshStandardMaterial({color:0x7d7e4a,roughness:0.97,metalness:0}),
+        trunk:new THREE.MeshStandardMaterial({map:barkTex,color:0x9a7a52,roughness:0.95}),
+        kind:'spire' },
+      { // forest
+        ground:landGround('#4e6e34','rgba(96,126,60,0.60)','rgba(58,82,40,0.55)',
+          r=>r<0.10?'rgba(142,176,92,0.6)':'rgba(70,96,46,0.30)',
+          'rgba(104,138,64,0.22)','rgba(54,76,38,0.20)'),
+        pine:new THREE.MeshStandardMaterial({color:0x2c4a2a,roughness:0.95,metalness:0}),pine2:new THREE.MeshStandardMaterial({color:0x37592f,roughness:0.95,metalness:0}),
+        leaf:new THREE.MeshStandardMaterial({color:0x4a7a33,roughness:0.95,metalness:0}),leaf2:new THREE.MeshStandardMaterial({color:0x5d8c3c,roughness:0.95,metalness:0}),
+        rock:new THREE.MeshStandardMaterial({color:0x7d7a72,roughness:0.95,metalness:0}),bush:new THREE.MeshStandardMaterial({color:0x3f6b2e,roughness:0.97,metalness:0}),
+        trunk:new THREE.MeshStandardMaterial({map:barkTex,color:0x8a6a48,roughness:0.95}),
+        kind:'pine' },
+      { // ash plains
+        ground:landGround('#3b383c','rgba(96,92,96,0.55)','rgba(26,24,28,0.55)',
+          r=>r<0.06?'rgba(196,110,52,0.5)':'rgba(70,66,70,0.30)',
+          'rgba(120,116,120,0.18)','rgba(28,26,30,0.22)'),
+        pine:new THREE.MeshStandardMaterial({color:0x4a4348,roughness:0.96,metalness:0}),pine2:new THREE.MeshStandardMaterial({color:0x3a343a,roughness:0.96,metalness:0}),
+        leaf:new THREE.MeshStandardMaterial({color:0x56505a,roughness:0.97,metalness:0}),leaf2:new THREE.MeshStandardMaterial({color:0x46404a,roughness:0.97,metalness:0}),
+        rock:new THREE.MeshStandardMaterial({color:0x5a545c,roughness:0.95,metalness:0}),bush:new THREE.MeshStandardMaterial({color:0x6a646c,roughness:0.97,metalness:0}),
+        trunk:new THREE.MeshStandardMaterial({map:barkTex,color:0x4a4248,roughness:0.97}),
+        kind:'dead' }
+    ];
     const chunks=new Map();
     const M4=new THREE.Matrix4(),Q=new THREE.Quaternion(),E=new THREE.Euler();
     BUSH.length=0;
@@ -605,7 +700,8 @@
           geo.setIndex(keep);
         }
       }
-      const gm=new THREE.Mesh(geo,groundM);
+      const LM=LANDMAT[landAt(x0+CH/2,z0+CH/2)];
+      const gm=new THREE.Mesh(geo,LM.ground);
       gm.rotation.x=-Math.PI/2;gm.position.set(x0+CH/2,0,z0+CH/2);
       gm.receiveShadow=true;gm.castShadow=true;gm.frustumCulled=false;g.add(gm);
 
@@ -616,7 +712,7 @@
       {
         const lavaM=new THREE.MeshStandardMaterial({color:0xff8a2a,roughness:0.42,
           emissive:new THREE.Color(0xff5a12),emissiveIntensity:2.6});
-        const n=1+Math.floor(R()*4);
+        const n=LM.lava?(1+Math.floor(R()*4)):0;
         for(let p=0;p<n;p++){
           const px=x0+R()*CH, pz=z0+R()*CH;
           const py=mountainHeight(px,pz);
@@ -652,12 +748,32 @@
         if(inClearing(x,z,3)||inWater(x,z,-4))continue;
         const my=mountainHeight(x,z);
         if(my>150)continue;                     // nothing grows on the high rock
-        const spire=R()<0.30;
-        const h=spire?(9+R()*20):(3.2+R()*3.4);
-        const r=spire?(0.9+h*0.055):(0.30+h*0.055);
-        if(spire){
-          // A spire: slabs of sandstone stacked and pinched where the wind has
-          // eaten into it, each one turned a different way.
+        const tall=LM.kind==='pine'?R()<0.62:(LM.kind==='dead'?R()<0.12:R()<0.32);
+        const h=tall?(9+R()*20):(3.2+R()*3.4);
+        const r=tall?(0.9+h*0.055):(0.30+h*0.055);
+        if(tall&&LM.kind==='pine'){
+          // a fir, with snow on it where it snows
+          const ph=8+R()*13, pr=2.5+ph*0.10;
+          put(trunks,x,my+ph*0.42,z,0.30+ph*0.035,ph*0.84,0.30+ph*0.035,R()*6.283);
+          for(let k=0;k<3;k++){
+            const t=k/2, cy=ph*(0.42+t*0.30), cr=pr*(1-t*0.46), ch=ph*(0.34-t*0.07);
+            const spin2=R()*6.283;
+            put(k%2?pines2:pines,x,my+cy+ch*0.5,z,cr,ch,cr,spin2);
+            if(LM.cap)put(caps,x,my+cy+ch*0.80,z,cr*0.94,ch*0.44,cr*0.94,spin2);
+          }
+          if(LM.cap)put(caps,x,my+ph*0.985,z,pr*0.32,ph*0.11,pr*0.32,0);
+        }else if(tall&&LM.kind==='spire'){
+          // a wind-cut sandstone spire, pinched at the waist
+          const n2=4+Math.floor(R()*3);let yy2=my;
+          for(let k=0;k<n2;k++){
+            const t=k/(n2-1), sh=h/n2;
+            const waist=(k===n2-1)?1.15:(0.62+Math.abs(Math.sin(k*1.7))*0.55);
+            const w=r*(1.45-t*0.55)*waist;
+            put(k%2?pines2:pines,x+(R()-0.5)*0.35,yy2+sh*0.5,z+(R()-0.5)*0.35,
+                w,sh*1.02,w*(0.72+R()*0.36),R()*6.283);
+            yy2+=sh;
+          }
+        }else if(tall){
           // A basalt column: lava cooled and cracked into a straight-sided post,
           // broken off at a different height from the ones beside it.
           const n=2+Math.floor(R()*2);
@@ -673,6 +789,25 @@
             const a3=R()*6.283, hh2=h*(0.3+R()*0.4);
             put(pines2,x+Math.cos(a3)*w0*1.5,my+hh2*0.5,z+Math.sin(a3)*w0*1.5,
                 w0*0.62,hh2,w0*0.62,spin,(R()-0.5)*0.22);
+          }
+        }else if(LM.kind==='pine'){
+          // a broadleaf
+          const bh=6+R()*7;
+          put(trunks,x,my+bh*0.42,z,0.30+bh*0.035,bh*0.84,0.30+bh*0.035,R()*6.283);
+          for(let k=0;k<3;k++){
+            const a2=R()*6.283,rr2=R()*1.3;
+            const cx3=x+Math.cos(a2)*rr2, cz3=z+Math.sin(a2)*rr2, cy3=my+bh*0.80+R()*1.2;
+            const w=2.0+R()*1.5, hh=1.6+R()*1.2, d3=2.0+R()*1.5, spin3=R()*6.283;
+            put(k%2?leaves2:leaves,cx3,cy3,cz3,w,hh,d3,spin3);
+            if(LM.cap)put(caps,cx3,cy3+hh*0.52,cz3,w*0.78,hh*0.42,d3*0.78,spin3);
+          }
+        }else if(LM.kind==='spire'){
+          // a desert plant: a squat stem with fat pads
+          put(trunks,x,my+h*0.42,z,r,h*0.84,r,R()*6.283);
+          for(let k=0,pads=3+Math.floor(R()*3);k<pads;k++){
+            const a2=R()*6.283, out=0.5+R()*1.1;
+            put(k%2?leaves2:leaves,x+Math.cos(a2)*out,my+h*(0.55+R()*0.55),z+Math.sin(a2)*out,
+                0.34+R()*0.42,0.70+R()*1.0,0.26+R()*0.30,a2,(R()-0.5)*0.6);
           }
         }else{
           // a burnt tree: a charred trunk with a few bare branches still on it
@@ -713,11 +848,12 @@
         im.instanceMatrix.needsUpdate=true;im.castShadow=!!cast;im.receiveShadow=true;
         im.frustumCulled=false;g.add(im);
       };
-      flush(trunks,trunkG,trunkM,true);
-      flush(pines,slabG,pineM,true);flush(pines2,slabG,pineM2,true);
-      flush(leaves,ballG,leafM,true);flush(leaves2,ballG,leafM2,true);
-      flush(caps,coneG,leafM,true);
-      flush(rocks,rockG,rockM,true);flush(bushes,ballG,bushM,false);
+      const treeG=(LM.kind==='pine')?coneG:slabG;
+      flush(trunks,trunkG,LM.trunk,true);
+      flush(pines,treeG,LM.pine,true);flush(pines2,treeG,LM.pine2,true);
+      flush(leaves,ballG,LM.leaf,true);flush(leaves2,ballG,LM.leaf2,true);
+      flush(caps,coneG,LM.leaf,true);
+      flush(rocks,rockG,LM.rock,true);flush(bushes,ballG,LM.bush,false);
       scene.add(g);
       return {g,cols,bush:myBush};
     }
@@ -1912,6 +2048,7 @@
   // ================= Looters =================
   const foes=[];      // nothing walks the city now
   function strike(){
+    strikeFowl();
     if(P.atkCd>0||mission.phase!=='active'||P.climbing)return;
     P.atkCd=P.atkT>0.04?0.30:0.38;P.atkT=P.atkCd;P.combo=(P.combo+1)%2;P.hitDone=false;
   }
@@ -3106,12 +3243,35 @@
   // the light back up under everything.
   // Here the ground is the light: the sky is choked with smoke and the glow
   // comes up out of the cracks rather than down from above.
-  const NIGHT={bg:0x160a0a,fog:0x24100e,near:20,far:150,hemiSky:0x3a1a16,hemiGround:0x5a1e0c,
-               hemiI:0.70,sunC:0xc06038,sunI:0.22,fillI:0.10,exp:1.16};
-  const DAY={bg:0x6e2e18,fog:0x8c4420,near:34,far:240,hemiSky:0xb4603a,hemiGround:0x7a2a10,
-             hemiI:1.05,sunC:0xffb070,sunI:0.95,fillI:0.26,exp:1.06};
+  // One palette per land, for night and for day. Crossing from one into another
+  // eases the light over rather than snapping it.
+  const PAL=[
+   {n:{bg:0x160a0a,fog:0x24100e,near:20,far:150,hemiSky:0x3a1a16,hemiGround:0x5a1e0c,
+       hemiI:0.70,sunC:0xc06038,sunI:0.22,fillI:0.10,exp:1.16,sky:0xffb48a},
+    d:{bg:0x6e2e18,fog:0x8c4420,near:34,far:240,hemiSky:0xb4603a,hemiGround:0x7a2a10,
+       hemiI:1.05,sunC:0xffb070,sunI:0.95,fillI:0.26,exp:1.06,sky:0xffa070}},
+   {n:{bg:0x0a1222,fog:0x15233a,near:26,far:190,hemiSky:0x47608c,hemiGround:0x2b3850,
+       hemiI:0.80,sunC:0xbcd2f2,sunI:0.46,fillI:0.18,exp:1.12,sky:0x9fc0ee},
+    d:{bg:0xa8c8e8,fog:0xd6e6f4,near:46,far:330,hemiSky:0xc5dcf4,hemiGround:0x8fa2b8,
+       hemiI:1.15,sunC:0xfff6e6,sunI:1.45,fillI:0.30,exp:1.02,sky:0xeaf4ff}},
+   {n:{bg:0x0c1020,fog:0x1a1d30,near:26,far:200,hemiSky:0x3e4668,hemiGround:0x2a2434,
+       hemiI:0.70,sunC:0xc2cae8,sunI:0.40,fillI:0.16,exp:1.12,sky:0xb0bcd8},
+    d:{bg:0xb9a788,fog:0xe4caa0,near:50,far:360,hemiSky:0xe8d2a6,hemiGround:0xa8835a,
+       hemiI:1.20,sunC:0xfff0cc,sunI:1.60,fillI:0.34,exp:1.00,sky:0xffe9c6}},
+   {n:{bg:0x0a1018,fog:0x16202a,near:26,far:190,hemiSky:0x3c4e62,hemiGround:0x24302a,
+       hemiI:0.72,sunC:0xaec6e8,sunI:0.40,fillI:0.16,exp:1.12,sky:0xa8c2e4},
+    d:{bg:0x8fb6e0,fog:0xc2dcee,near:48,far:330,hemiSky:0xbcd8f2,hemiGround:0x6a7c4a,
+       hemiI:1.10,sunC:0xfff4dc,sunI:1.40,fillI:0.28,exp:1.03,sky:0xffffff}},
+   {n:{bg:0x101014,fog:0x1c1c22,near:22,far:160,hemiSky:0x3a3a44,hemiGround:0x2a2a30,
+       hemiI:0.66,sunC:0xa8a8b4,sunI:0.28,fillI:0.12,exp:1.14,sky:0x9c9ca6},
+    d:{bg:0x6a6a72,fog:0x8e8e96,near:36,far:250,hemiSky:0x9a9aa4,hemiGround:0x55555c,
+       hemiI:1.00,sunC:0xd8d4cc,sunI:0.85,fillI:0.22,exp:1.06,sky:0xb6b6be}}
+  ];
+  let NIGHT=PAL[0].n, DAY=PAL[0].d;
   let isDay=false;
-  function setTimeOfDay(day){
+  function setTimeOfDay(day,land){
+    const L=(land===undefined)?curLand:land;
+    NIGHT=PAL[L].n;DAY=PAL[L].d;
     const T=day?DAY:NIGHT;isDay=day;
     scene.background=new THREE.Color(T.bg);
     scene.fog.color.setHex(T.fog);scene.fog.near=T.near;scene.fog.far=T.far;
@@ -3120,7 +3280,10 @@
     sun.position.set(day?60:-50,day?150:110,day?40:-30);
     fill.intensity=T.fillI;sun2.intensity=day?0.22:0.08;renderer.toneMappingExposure=T.exp;
     // the dome is what you actually see overhead, so it has to change too
-    skyDome.material.map=day?skyTexDay:skyTex;skyDome.material.needsUpdate=true;
+    // the burnt lands keep their smoke; everywhere else gets a clear sky
+    const burning=(L===0||L===4);
+    skyDome.material.map=day?(burning?skyTexDay:skyTexClear):skyTex;
+    skyDome.material.color.setHex(T.sky);skyDome.material.needsUpdate=true;
     if(typeof nightWatch==='function')nightWatch();
   }
   // ---- sleeping ----
@@ -3154,6 +3317,7 @@
     return best;
   }
   function useFixture(){
+    { const bird=fowlNear(); if(bird){eatFowl(bird);return true;} }
     const f=fixtureNear();
     if(!f)return false;
     if(f.fix==='door'){
@@ -3312,6 +3476,18 @@
     snowPts.frustumCulled=false;scene.add(snowPts);
   }
   // In a world with no edge the sky cannot sit over one spot: it goes where he goes.
+  let curLand=0, landT=0;
+  function updateLand(dt){
+    landT-=dt;
+    if(landT>0)return;
+    landT=0.5;
+    const L=landAt(P.pos.x,P.pos.z);
+    if(L===curLand)return;
+    curLand=L;
+    setTimeOfDay(isDay,L);
+    toast('You have walked into '+({volcanic:'burnt country',snow:'snow country',
+      desert:'the sand country',forest:'green country',ash:'the ash plains'})[LANDS[L]]+'.',3400);
+  }
   function updateSky(){
     skyDome.position.set(P.pos.x,0,P.pos.z);
     if(farPeaks)farPeaks.position.set(P.pos.x,0,P.pos.z);
@@ -3330,6 +3506,143 @@
       if(snowPos[o+2]<bz-h)snowPos[o+2]+=SNOW.box; else if(snowPos[o+2]>bz+h)snowPos[o+2]-=SNOW.box;
     }
     snowPts.geometry.attributes.position.needsUpdate=true;
+  }
+  // ---- birds you can hunt ----
+  // They scratch about, they run when you get close, and a blow puts one down.
+  // Then it is food: stand over it and press E.
+  const fowl=[];
+  const FOWL={want:22,range:150};
+  function makeFowl(){
+    const g=new THREE.Group();
+    const body=M([0xe8e2d6,0xd8c9ae,0x8a7560,0x3a3430][Math.floor(rr()*4)],0.94,0);
+    const beakM=M(0xd8a33a,0.72,0), combM=M(0xb83a2c,0.8,0), legM=M(0xc08a36,0.8,0);
+    g.add(ball(0.165,body,0,0.30,0,1.0,0.90,1.25));            // body
+    g.add(ball(0.090,body,0,0.30,-0.19,0.90,1.00,0.80));       // tail root
+    for(const sx of [-1,1]){                                    // wings folded in
+      const w=ball(0.105,body,sx*0.115,0.30,0.01,0.34,0.80,1.10);g.add(w);
+    }
+    for(let k=0;k<3;k++){                                       // tail feathers
+      const t=mesh(new THREE.BoxGeometry(0.035,0.145,0.016),body,(k-1)*0.040,0.40,-0.255);
+      t.rotation.x=0.75+k*0.06;t.rotation.z=(k-1)*0.22;g.add(t);
+    }
+    const neck=ball(0.062,body,0,0.44,0.09,0.85,1.25,0.85);g.add(neck);
+    const head=new THREE.Group();head.position.set(0,0.545,0.115);g.add(head);
+    head.add(ball(0.063,body,0,0,0,0.95,0.95,1.0));
+    head.add(mesh(new THREE.ConeGeometry(0.026,0.072,6),beakM,0,-0.004,0.072)).rotation.x=Math.PI/2;
+    for(const sx of [-1,1])head.add(ball(0.0105,M(0x14110e,0.4,0),sx*0.040,0.016,0.040,1,1,0.7));
+    for(let k=0;k<3;k++)head.add(ball(0.026,combM,0,0.058+Math.abs(k-1)*-0.008,-0.012+k*0.022,0.34,1.0,0.60));
+    head.add(ball(0.020,combM,0,-0.040,0.040,0.40,0.90,0.55));   // wattle
+    const legs=[];
+    for(const sx of [-1,1]){
+      const hip=new THREE.Group();hip.position.set(sx*0.058,0.21,0);g.add(hip);
+      hip.add(seg(0.018,0.015,0.19,legM));
+      const foot=mesh(new THREE.BoxGeometry(0.052,0.016,0.086),legM,0,-0.195,0.022);
+      hip.add(foot);legs.push({hip});
+    }
+    g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+    g.scale.setScalar(0.92+rr()*0.22);
+    return {g,head,legs};
+  }
+  function spawnFowl(n){
+    for(let i=0;i<n;i++){
+      const f=makeFowl();
+      let x=0,z=0;
+      for(let k=0;k<160;k++){
+        const a=rr()*6.283, d=24+rr()*FOWL.range;
+        x=P.pos.x+Math.cos(a)*d;z=P.pos.z+Math.sin(a)*d;
+        if(inWater(x,z,-2)||blockedAt(x,z,mountainHeight(x,z)))continue;
+        break;
+      }
+      f.g.position.set(x,mountainHeight(x,z),z);f.g.rotation.y=rr()*6.283;scene.add(f.g);
+      fowl.push({...f,state:'peck',t:rr()*3,tx:x,tz:z,walk:0,down:0,eaten:false,bob:rr()*6});
+    }
+  }
+  function fowlNear(){
+    let best=null,bd=2.6;
+    for(const f of fowl){
+      if(!f.down||f.eaten)continue;
+      const d=Math.hypot(f.g.position.x-P.pos.x,f.g.position.z-P.pos.z);
+      if(d<bd){bd=d;best=f;}
+    }
+    return best;
+  }
+  function eatFowl(f){
+    f.eaten=true;scene.remove(f.g);
+    const i=fowl.indexOf(f);if(i>=0)fowl.splice(i,1);
+    const was=P.hp;P.hp=Math.min(100,P.hp+30);
+    $('hpfill').style.width=P.hp+'%';$('hpn').textContent=String(P.hp);
+    P.meals=(P.meals||0)+1;
+    toast(P.hp>was?('You eat. '+(P.hp-was)+' back · '+P.meals+' so far'):'You eat your fill.',2400);
+  }
+  function strikeFowl(){          // called when he swings: anything in front goes down
+    const fx=Math.sin(P.face),fz=Math.cos(P.face);
+    for(const f of fowl){
+      if(f.down)continue;
+      const dx=f.g.position.x-P.pos.x,dz=f.g.position.z-P.pos.z,d=Math.hypot(dx,dz);
+      if(d>2.3)continue;
+      if((dx*fx+dz*fz)/(d||1)<0.35)continue;
+      f.down=0.001;f.state='down';
+      toast('You take it. Press E to eat.',2200);
+      return true;
+    }
+    return false;
+  }
+  function updateFowl(dt){
+    if(fowl.length<FOWL.want&&Math.random()<dt*0.9)spawnFowl(1);
+    for(let i=fowl.length-1;i>=0;i--){
+      const f=fowl[i],g=f.g;
+      // too far behind him to matter: let it go and another will turn up
+      if(Math.hypot(g.position.x-P.pos.x,g.position.z-P.pos.z)>FOWL.range*1.9&&!f.down){
+        scene.remove(g);fowl.splice(i,1);continue;
+      }
+      if(f.down){
+        f.down=Math.min(1,f.down+dt*3.2);
+        g.rotation.z=-Math.PI/2*f.down;
+        for(const L of f.legs)L.hip.rotation.x=1.2*f.down;
+        continue;
+      }
+      const dx=P.pos.x-g.position.x,dz=P.pos.z-g.position.z,d=Math.hypot(dx,dz);
+      let running=false;
+      if(d<7.5){                      // he is too close: off it goes
+        running=true;
+        const ax=-dx/(d||1),az=-dz/(d||1);
+        f.tx=g.position.x+ax*9;f.tz=g.position.z+az*9;
+      }else{
+        f.t-=dt;
+        if(f.t<=0){
+          f.t=1.6+rr()*3.4;
+          f.state=rr()<0.55?'peck':'walk';
+          if(f.state==='walk'){
+            const a=rr()*6.283,r2=1.5+rr()*4.5;
+            f.tx=g.position.x+Math.cos(a)*r2;f.tz=g.position.z+Math.sin(a)*r2;
+          }
+        }
+      }
+      if(running||f.state==='walk'){
+        const ddx=f.tx-g.position.x,ddz=f.tz-g.position.z,dd=Math.hypot(ddx,ddz);
+        if(dd>0.25){
+          const sp=Math.min(dd,(running?4.6:1.2)*dt);
+          let a=Math.atan2(ddx,ddz)-g.rotation.y;a=Math.atan2(Math.sin(a),Math.cos(a));
+          g.rotation.y+=a*Math.min(1,dt*8);
+          const nx=g.position.x+ddx/dd*sp,nz=g.position.z+ddz/dd*sp;
+          if(!blockedAt(nx,g.position.z,g.position.y))g.position.x=nx;
+          if(!blockedAt(g.position.x,nz,g.position.y))g.position.z=nz;
+          f.walk+=sp*(running?7:4);
+          const sw=Math.sin(f.walk)*(running?0.9:0.5);
+          f.legs[0].hip.rotation.x=sw;f.legs[1].hip.rotation.x=-sw;
+          g.position.y=mountainHeight(g.position.x,g.position.z)
+                      +Math.abs(Math.sin(f.walk*2))*(running?0.05:0.015);
+          f.head.rotation.x=running?-0.35:0;
+        }
+      }else{
+        // pecking at the ground
+        f.bob+=dt*3.2;
+        f.head.rotation.x=Math.max(0,Math.sin(f.bob))*1.15;
+        const k=Math.min(1,dt*6);
+        for(const L of f.legs)L.hip.rotation.x+=(0-L.hip.rotation.x)*k;
+        g.position.y=mountainHeight(g.position.x,g.position.z);
+      }
+    }
   }
   // ---- being hidden ----
   // Crouched and still inside a bush, or crouched behind a trunk, and nothing finds you.
@@ -4475,11 +4788,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updateSky();updateChunks(false);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateFowl(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updateSky();updateLand(dt);updateChunks(false);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updateSky();updateChunks(false);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,updateSky,skyDome,updateChunks,chunkCount,mountainHeight,HOME_FLAT,updateSnow,SNOW,pick,FIX,spawnZombies,clearZombies,nightWatch,ZOM,waterTopAt,rebuildPools,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateFowl(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updateSky();updateLand(dt);updateChunks(false);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,fowl,spawnFowl,strikeFowl,fowlNear,eatFowl,updateFowl,landAt,LANDS,curLand:()=>curLand,updateSky,skyDome,updateChunks,chunkCount,mountainHeight,HOME_FLAT,updateSnow,SNOW,pick,FIX,spawnZombies,clearZombies,nightWatch,ZOM,waterTopAt,rebuildPools,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   // put back whatever he built last time he played
   {
     const n=loadWorld();
