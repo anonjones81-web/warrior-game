@@ -35,12 +35,12 @@
 <div id="wrap">
   <div id="fade" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40"></div>
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 100: your house is saved</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 101: zombies and a pool</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    1 brick · 2 door · 3 bed &nbsp; B places what you are holding &nbsp; G takes it back &nbsp; E opens a door or sleeps in a bed &nbsp; Left click or Q to strike with the sword &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a blade until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
+    1 brick · 2 door · 3 bed · 4 water &nbsp; B places what you are holding &nbsp; G takes it back &nbsp; E opens a door or sleeps in a bed &nbsp; Left click or Q to strike with the sword &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a blade until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
   </div>
   <div id="state" class="panel">Truck: <span id="trk">parked</span><br>Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Holding: <span id="hold">Brick</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
@@ -1535,6 +1535,7 @@
     if(e.code==='Digit1'&&!e.repeat)setHot(0);
     if(e.code==='Digit2'&&!e.repeat)setHot(1);
     if(e.code==='Digit3'&&!e.repeat)setHot(2);
+    if(e.code==='Digit4'&&!e.repeat)setHot(3);
     if(e.code==='KeyE'&&mission.phase==='active'){ if(!useFixture())interact(); }
     if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief')startMission();}
   });
@@ -2375,6 +2376,49 @@
   const pitM=dirtM.clone();
   pitM.emissive=new THREE.Color(0x3a2a1c);pitM.emissiveIntensity=1.0;
   pitM.side=THREE.DoubleSide;
+  // water, with a glow of its own so it reads as water at the bottom of a hole
+  // and at night, instead of going black the way the dug earth did
+  const poolM=new THREE.MeshStandardMaterial({color:0x2f7f9e,roughness:0.06,metalness:0.18,
+    transparent:true,opacity:0.82,side:THREE.DoubleSide,
+    emissive:new THREE.Color(0x15485e),emissiveIntensity:1.0});
+  let poolMesh=null;
+  function rebuildPools(){
+    if(poolMesh){scene.remove(poolMesh);poolMesh.geometry.dispose();poolMesh=null;}
+    const boxes=[];
+    for(const [k,c] of DIG.cells){
+      if(!c.water||c.d<=0)continue;
+      const [gx,gz]=k.split(',').map(Number);
+      boxes.push([cxOf(gx),-c.d*DIG.step,czOf(gz),c.d*DIG.step]);
+    }
+    if(!boxes.length)return;
+    const V=[],NM=[],UV=[];
+    const quad=(a,b,c2,d,n)=>{
+      for(const p of [a,b,c2, a,c2,d]){V.push(p[0],p[1],p[2]);NM.push(n[0],n[1],n[2]);}
+      UV.push(0,0,1,0,1,1,0,0,1,1,0,1);
+    };
+    const h=DIG.cell/2;
+    for(const [cx,y0,cz,hh] of boxes){
+      const yTop=y0+hh-0.03;
+      quad([cx-h,yTop,cz-h],[cx+h,yTop,cz-h],[cx+h,yTop,cz+h],[cx-h,yTop,cz+h],[0,1,0]);
+      // the sides, so the water looks like it has body when you stand beside it
+      quad([cx-h,y0,cz-h],[cx+h,y0,cz-h],[cx+h,yTop,cz-h],[cx-h,yTop,cz-h],[0,0,-1]);
+      quad([cx+h,y0,cz+h],[cx-h,y0,cz+h],[cx-h,yTop,cz+h],[cx+h,yTop,cz+h],[0,0,1]);
+      quad([cx-h,y0,cz+h],[cx-h,y0,cz-h],[cx-h,yTop,cz-h],[cx-h,yTop,cz+h],[-1,0,0]);
+      quad([cx+h,y0,cz-h],[cx+h,y0,cz+h],[cx+h,yTop,cz+h],[cx+h,yTop,cz-h],[1,0,0]);
+    }
+    const g2=new THREE.BufferGeometry();
+    g2.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
+    g2.setAttribute('normal',new THREE.Float32BufferAttribute(NM,3));
+    g2.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));
+    poolMesh=new THREE.Mesh(g2,poolM);poolMesh.renderOrder=2;scene.add(poolMesh);
+  }
+  // is he in the water, and how deep is it here?
+  function waterTopAt(x,z){
+    if(!DIG.cells.size)return null;
+    const c=DIG.cells.get(kOf(gxOf(x),gzOf(z)));
+    if(!c||!c.water||c.d<=0)return null;
+    return {top:0,bottom:-c.d*DIG.step};
+  }
   // one mesh holds every pit floor and pit wall; it is rebuilt when you dig
   let pitMesh=null;
   function rebuildPits(){
@@ -2445,6 +2489,8 @@
       DIG.cells.set(kOf(gx,gz),c);P.built=Math.max(0,(P.built||0)-1);
       toast('Brick taken back off.',1100);saveWorld();return;
     }
+    if(c.water){c.water=false;DIG.cells.set(kOf(gx,gz),c);rebuildPools();
+      toast('You let the water out.',1600);saveWorld();return;}
     if(c.d>=DIG.max){toast('That is as deep as the rock lets you go.',1800);return;}
     // Try the dig, then check every hole in the ground can still be walked out of
     // one step at a time. If this one would leave a wall he cannot climb, refuse it.
@@ -2465,13 +2511,19 @@
     if(!a){toast('Too far out to build. Work nearer the middle.',2000);return;}
     const {gx,gz}=a;
     const c=DIG.cells.get(kOf(gx,gz))||{d:0,up:0,blocks:[]};
-    if(c.d>0){                        // fill the hole back in first
-      c.d--;DIG.cells.set(kOf(gx,gz),c);
+    if(c.d>0&&HOT[hotSel].k!=='water'){      // fill the hole back in first
+      c.water=false;c.d--;DIG.cells.set(kOf(gx,gz),c);rebuildPools();
       rebuildGroundHoles();rebuildPits();
       toast('Filled back in.',1200);saveWorld();return;
     }
-    if(c.fix){toast('Something is already there.',1500);return;}
     const kind=HOT[hotSel].k;
+    if(kind==='water'){
+      if(c.d<=0){toast('Dig a hole first, then fill it.',2000);return;}
+      if(c.water){toast('That is already full of water.',1500);return;}
+      c.water=true;DIG.cells.set(kOf(gx,gz),c);
+      rebuildPools();toast('Water in. He can swim in that.',2000);saveWorld();return;
+    }
+    if(c.fix){toast('Something is already there.',1500);return;}
     if(kind!=='brick'){
       if(c.up>0){toast('Take the bricks off that square first.',1800);return;}
       const cx=cxOf(gx),cz=czOf(gz);
@@ -2568,7 +2620,7 @@
       const cells=[];
       for(const [k,c] of DIG.cells){
         if(!c.d&&!c.up&&!c.fix)continue;
-        cells.push([k,c.d|0,c.up|0,c.fix||0,c.open?1:0,+(c.rot||0).toFixed(3)]);
+        cells.push([k,c.d|0,c.up|0,c.fix||0,c.open?1:0,+(c.rot||0).toFixed(3),c.water?1:0]);
       }
       localStorage.setItem(SAVE_KEY,JSON.stringify({v:1,day:isDay,cells}));
     }catch(e){}
@@ -2585,10 +2637,10 @@
     if(!data||!data.cells||!data.cells.length)return 0;
     let n=0;
     // the holes first, so the ground is right before anything stands on it
-    for(const [k,d] of data.cells){
-      if(d>0){const c=DIG.cells.get(k)||{d:0,up:0,blocks:[]};c.d=d;DIG.cells.set(k,c);n++;}
+    for(const [k,d,up,fix,open,rot,wet] of data.cells){
+      if(d>0){const c=DIG.cells.get(k)||{d:0,up:0,blocks:[]};c.d=d;c.water=!!wet;DIG.cells.set(k,c);n++;}
     }
-    rebuildGroundHoles();rebuildPits();
+    rebuildGroundHoles();rebuildPits();rebuildPools();
     for(const [k,d,up,fix,open,rot] of data.cells){
       const [gx,gz]=k.split(',').map(Number);
       for(let i=0;i<up;i++){addBrick(gx,gz);n++;}
@@ -2613,10 +2665,10 @@
     return {dug,built,laid:P.built||0,bricks:'endless'};
   }
   // ---- what you are holding: bricks, a door, or a bed ----
-  const HOT=[{k:'brick',name:'Brick'},{k:'door',name:'Door'},{k:'bed',name:'Bed'}];
+  const HOT=[{k:'brick',name:'Brick'},{k:'door',name:'Door'},{k:'bed',name:'Bed'},{k:'water',name:'Water'}];
   let hotSel=0;
   function setHot(i){hotSel=i;$('hold').textContent=HOT[i].name;
-    toast('Holding: '+HOT[i].name+'   (1 brick · 2 door · 3 bed)',1600);}
+    toast('Holding: '+HOT[i].name+'   (1 brick · 2 door · 3 bed · 4 water)',1600);}
 
   const woodM=(()=>{
     const c=cvs(128,128),g=c.getContext('2d');
@@ -2683,6 +2735,7 @@
     fill.intensity=T.fillI;renderer.toneMappingExposure=T.exp;
     // the dome is what you actually see overhead, so it has to change too
     skyDome.material.map=day?skyTexDay:skyTex;skyDome.material.needsUpdate=true;
+    if(typeof nightWatch==='function')nightWatch();
   }
   // ---- sleeping ----
   let sleep={t:0,phase:0};
@@ -2732,6 +2785,84 @@
       const want=c.open?-1.45:0;
       c.obj.leaf.rotation.y+=(want-c.obj.leaf.rotation.y)*Math.min(1,dt*7);
     }
+  }
+  // ---- zombies, which come out when it is dark ----
+  // They go into the same list the old monsters used, so the sword, the hiding,
+  // the villagers running and the truck gun all work on them with no changes.
+  const ZOM={want:10};
+  function makeZombie(){
+    const g=new THREE.Group();
+    const rot=M([0x55683f,0x4a6046,0x5f6b4a][Math.floor(rr()*3)],0.97,0),
+          rag=M([0x3b3a33,0x443c30,0x33383a][Math.floor(rr()*3)],0.98,0),
+          bone=M(0x9a917c,0.9,0),
+          eyeM=new THREE.MeshBasicMaterial({color:0xbad84a});
+    g.add(ball(0.165,rag,0,1.24,0,1.0,1.22,0.70));              // chest, in rags
+    g.add(ball(0.140,rot,0,0.99,0.01,0.96,0.98,0.68));          // bare belly
+    for(let k=0;k<3;k++)                                        // ribs showing
+      g.add(mesh(new THREE.BoxGeometry(0.21,0.018,0.016),bone,0,1.07-k*0.06,0.115));
+    // head, lolling to one side
+    const head=new THREE.Group();head.position.set(0,1.52,0.02);
+    head.rotation.z=0.26;head.rotation.x=0.16;g.add(head);
+    head.add(ball(0.102,rot,0,0,0,0.92,1.10,0.98));
+    head.add(ball(0.072,rot,0,-0.052,0.034,0.78,0.60,0.80));    // slack jaw
+    head.add(mesh(new THREE.BoxGeometry(0.052,0.030,0.020),bone,0,-0.040,0.082));
+    head.add(ball(0.019,eyeM,-0.034,0.012,0.072,1.0,0.86,0.7)); // index 3: the eyes
+    head.add(ball(0.019,eyeM,0.034,0.012,0.072,1.0,0.86,0.7));
+    for(let k=0;k<5;k++){                                        // last of the hair
+      const a=rr()*6.283;
+      head.add(ball(0.020,rag,Math.cos(a)*0.055,0.072+rr()*0.02,Math.sin(a)*0.055-0.02,1,0.5,1));
+    }
+    const arms=[],legs=[];
+    for(const sx of [-1,1]){
+      const sh=new THREE.Group();sh.position.set(sx*0.175,1.38,0);g.add(sh);
+      sh.add(seg(0.050,0.040,0.36,rag));
+      const fo=new THREE.Group();fo.position.y=-0.36;sh.add(fo);
+      fo.add(seg(0.040,0.032,0.34,rot));
+      for(let k=-1;k<=1;k++)
+        fo.add(mesh(new THREE.BoxGeometry(0.016,0.075,0.016),rot,k*0.022,-0.37,0.012));
+      sh.rotation.x=-1.42+rr()*0.22;fo.rotation.x=-0.18;       // reaching forward
+      arms.push({sh,fo});
+      const hip=new THREE.Group();hip.position.set(sx*0.09,0.90,0);g.add(hip);
+      hip.add(seg(0.062,0.050,0.46,rag));
+      const low=new THREE.Group();low.position.y=-0.46;hip.add(low);
+      low.add(seg(0.050,0.040,0.44,rot));
+      low.add(mesh(new THREE.BoxGeometry(0.10,0.055,0.20),rag,0,-0.45,0.03));
+      legs.push({hip,low});
+    }
+    g.traverse(o=>{if(o.isMesh&&o.material!==eyeM)o.castShadow=true;});
+    g.scale.setScalar(0.94+rr()*0.12);
+    return {g,head,arms,legs};
+  }
+  function spawnZombies(n){
+    for(let i=0;i<n;i++){
+      const z=makeZombie();
+      let x=0,q=0;
+      for(let k=0;k<300;k++){
+        x=(Math.random()*2-1)*170;q=(Math.random()*2-1)*170;
+        if(inWater(x,q,-3)||blockedAt(x,q,0))continue;
+        if(Math.hypot(x-P.pos.x,q-P.pos.z)<34)continue;      // not on top of him
+        if(inSanctuary(x,q))continue;
+        break;
+      }
+      z.g.position.set(x,0,q);z.g.rotation.y=Math.random()*6.283;scene.add(z.g);
+      poachers.push({g:z.g,head:z.head,arms:z.arms,legs:z.legs,state:'patrol',down:0,
+                     walk:0,alert:0,seen:0,tx:x,tz:q,t:Math.random()*4,hitCd:0,
+                     delay:0,aim:0,target:null,zombie:true});
+    }
+  }
+  function clearZombies(burn){
+    let n=0;
+    for(let i=poachers.length-1;i>=0;i--){
+      if(!poachers[i].zombie)continue;
+      scene.remove(poachers[i].g);poachers.splice(i,1);n++;
+    }
+    if(n&&burn)toast('The sun comes up and they fall to ash.',3000);
+    return n;
+  }
+  function nightWatch(){
+    if(isDay){clearZombies(true);return;}
+    const have=poachers.filter(m=>m.zombie&&!m.down).length;
+    if(have<ZOM.want)spawnZombies(ZOM.want-have);
   }
   // ---- being hidden ----
   // Crouched and still inside a bush, or crouched behind a trunk, and nothing finds you.
@@ -2830,6 +2961,9 @@
       }
       // and it hears him whatever the cover, if he is close and moving fast
       if(d<9&&P.speed>7)sees=true;
+      // a zombie does not need to be looking at you: it just knows, unless you are
+      // properly hidden, crouched and still in a bush
+      if(m.zombie&&!hidden&&d<42)sees=true;
       if(sees){
         m.seen=Math.min(1,m.seen+dt*2.2);
         if(m.seen>0.55){
@@ -2876,9 +3010,9 @@
       }
       // close enough to swing at him
       if(d<1.9&&m.hitCd<=0&&mission.phase==='active'){
-        m.hitCd=1.3;
+        m.hitCd=m.zombie?1.9:1.3;
         for(const a of m.arms){a.sh.rotation.x=-1.9;a.fo.rotation.x=-0.3;}
-        if(!(P.duck||P.dodgeT>0.16))hurtPlayer(9); else toast('It went over you.',900);
+        if(!(P.duck||P.dodgeT>0.16))hurtPlayer(m.zombie?5:9); else toast('It went over you.',900);
       }
       if(moved>0.0006){
         m.walk+=moved*(fast?2.6:2.2);
@@ -3526,8 +3660,20 @@
       P.vy=9;P.onGround=false;
       if(sprint&&P.speed>5){P.vy=10.5;P.flipT=0.78;}      // a running jump turns into a flip
     }
-    P.flying=!!flyKey;
-    if(P.flying){const top=P.pos.y>45?17:8;P.vy=Math.min(P.vy+40*dt,top);P.onGround=false;}else P.vy-=26*dt;
+    P.swimT=Math.max(0,(P.swimT||0)-dt);
+    P.flying=!!flyKey&&!P.swim&&P.swimT<=0;
+    const wat=waterTopAt(P.pos.x,P.pos.z);
+    P.swim=!!(wat&&P.pos.y<wat.top-0.05);
+    if(P.flying){const top=P.pos.y>45?17:8;P.vy=Math.min(P.vy+40*dt,top);P.onGround=false;}
+    else if(P.swim){
+      // He floats. Space strokes upward, Ctrl takes him under, and left alone he
+      // rises to the surface and bobs there rather than sinking like a stone.
+      const want=keys.Space?2.4:(P.duck?-2.0:(P.pos.y<wat.top-0.55?1.5:0));
+      P.vy+=(want-P.vy)*Math.min(1,dt*6);
+      if(P.pos.y>wat.top-0.30&&!keys.Space)P.vy=Math.min(P.vy,0);
+      P.onGround=false;P.swimT=0.45;
+    }
+    else P.vy-=26*dt;
     const oldFeet=P.pos.y;
     P.pos.y+=P.vy*dt;
     if(P.vy>0){ // ceiling
@@ -3857,7 +4003,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,spawnZombies,clearZombies,nightWatch,ZOM,waterTopAt,rebuildPools,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   // put back whatever he built last time he played
   {
     const n=loadWorld();
@@ -3866,6 +4012,7 @@
   // and write it out if the tab is closed before the timer fires
   window.addEventListener('beforeunload',writeWorld);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)writeWorld();});
+  nightWatch();            // it is night when you arrive, so they are already about
   frame();
 })();
 </script>
