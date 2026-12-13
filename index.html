@@ -33,15 +33,16 @@
 </head>
 <body>
 <div id="wrap">
+  <div id="fade" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40"></div>
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 98: the wood is quiet</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 99: a door, a bed, and morning</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    G digs out the ground in front of you, B lays a brick (you never run out) &nbsp; Left click or Q to strike with the sword &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a blade until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
+    1 brick · 2 door · 3 bed &nbsp; B places what you are holding &nbsp; G takes it back &nbsp; E opens a door or sleeps in a bed &nbsp; Left click or Q to strike with the sword &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a blade until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Truck: <span id="trk">parked</span><br>Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Truck: <span id="trk">parked</span><br>Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Holding: <span id="hold">Brick</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -90,7 +91,7 @@
   scene.background=new THREE.Color(0x05070d);
   scene.fog=new THREE.Fog(0x05070d,22,150);
   const camera=new THREE.PerspectiveCamera(65,1,0.1,900);
-  scene.add(new THREE.HemisphereLight(0x2d3a55,0x090d15,0.52));
+  const hemi=new THREE.HemisphereLight(0x2d3a55,0x090d15,0.52);scene.add(hemi);
   const sun=new THREE.DirectionalLight(0x9db3e0,0.34);   // moonlight through the canopy
   sun.position.set(-50,110,-30);sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
@@ -168,6 +169,27 @@
       hg.addColorStop(0,'rgba(176,192,226,0.30)');hg.addColorStop(1,'rgba(176,192,226,0)');
       g.fillStyle=hg;g.beginPath();g.arc(mx,my,78,0,7);g.fill();
       g.fillStyle='#cdd6ea';g.beginPath();g.arc(mx,my,18,0,7);g.fill(); }
+    const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;})();
+  const skyTexDay=(()=>{
+    const c=cvs(1024,512),g=c.getContext('2d');
+    const gr=g.createLinearGradient(0,0,0,512);
+    gr.addColorStop(0,'#2f6fc4');gr.addColorStop(0.42,'#6ba3dd');
+    gr.addColorStop(0.72,'#b9d6ef');gr.addColorStop(1,'#dfeaf4');
+    g.fillStyle=gr;g.fillRect(0,0,1024,512);
+    // a few soft banks of cloud
+    for(let i=0;i<38;i++){
+      const x=rr()*1024,y=40+rr()*230,w=70+rr()*190,h=16+rr()*40;
+      const cg=g.createRadialGradient(x,y,2,x,y,w);
+      cg.addColorStop(0,'rgba(255,255,255,'+(0.30+rr()*0.42).toFixed(2)+')');
+      cg.addColorStop(1,'rgba(255,255,255,0)');
+      g.fillStyle=cg;g.save();g.translate(x,y);g.scale(1,h/w);
+      g.beginPath();g.arc(0,0,w,0,7);g.fill();g.restore();
+    }
+    { const sx2=760,sy=70;                       // the sun, and its glare
+      const hg=g.createRadialGradient(sx2,sy,4,sx2,sy,150);
+      hg.addColorStop(0,'rgba(255,248,224,0.92)');hg.addColorStop(1,'rgba(255,248,224,0)');
+      g.fillStyle=hg;g.beginPath();g.arc(sx2,sy,150,0,7);g.fill();
+      g.fillStyle='#fffbe8';g.beginPath();g.arc(sx2,sy,22,0,7);g.fill(); }
     const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;})();
   const skyDome=new THREE.Mesh(new THREE.SphereGeometry(450,32,16),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false,depthWrite:false}));
   skyDome.renderOrder=-1;scene.add(skyDome);
@@ -1510,7 +1532,10 @@
     if(e.code==='KeyB'&&!e.repeat&&!truck.inIt){placeHere();}
     if(false){
     }
-    if(e.code==='KeyE'&&mission.phase==='active')interact();
+    if(e.code==='Digit1'&&!e.repeat)setHot(0);
+    if(e.code==='Digit2'&&!e.repeat)setHot(1);
+    if(e.code==='Digit3'&&!e.repeat)setHot(2);
+    if(e.code==='KeyE'&&mission.phase==='active'){ if(!useFixture())interact(); }
     if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief')startMission();}
   });
   addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyX')GUN.firing=false;});
@@ -2407,6 +2432,13 @@
     if(!a){toast('Too far out for digging. Work nearer the middle.',2000);return;}
     const {gx,gz}=a;
     const c=DIG.cells.get(kOf(gx,gz))||{d:0,up:0,blocks:[]};
+    if(c.fix){
+      scene.remove(c.obj.pivot||c.obj);
+      if(c.col)c.col.alive=false;
+      const was=c.fix;c.fix=null;c.obj=null;c.col=null;c.open=false;
+      DIG.cells.set(kOf(gx,gz),c);
+      toast(was==='door'?'Door taken down.':'Bed taken away.',1400);return;
+    }
     if(c.up>0){                       // take the top block back off a wall
       const b=c.blocks.pop();c.up--;
       if(b){scene.remove(b.mesh);b.mesh.geometry.dispose();b.col.alive=false;}
@@ -2437,6 +2469,30 @@
       c.d--;DIG.cells.set(kOf(gx,gz),c);
       rebuildGroundHoles();rebuildPits();
       toast('Filled back in.',1200);return;
+    }
+    if(c.fix){toast('Something is already there.',1500);return;}
+    const kind=HOT[hotSel].k;
+    if(kind!=='brick'){
+      if(c.up>0){toast('Take the bricks off that square first.',1800);return;}
+      const cx=cxOf(gx),cz=czOf(gz);
+      if(Math.hypot(P.pos.x-cx,P.pos.z-cz)<1.0){toast('Step back a pace first.',1600);return;}
+      if(kind==='door'){
+        const d=makeDoor();
+        d.pivot.position.set(cx-0.56,0,cz);d.pivot.rotation.y=Math.round(P.face/(Math.PI/2))*(Math.PI/2);
+        d.pivot.position.set(cx,0,cz);
+        scene.add(d.pivot);
+        c.fix='door';c.obj=d;c.open=false;
+        c.col=addCollider(cx-DIG.cell/2,cx+DIG.cell/2,0,2.0,cz-DIG.cell/2,cz+DIG.cell/2);
+        DIG.cells.set(kOf(gx,gz),c);
+        toast('Door hung. Press E to open it.',2200);return;
+      }
+      const b=makeBed();
+      b.position.set(cx,0,cz);b.rotation.y=Math.round(P.face/(Math.PI/2))*(Math.PI/2);
+      scene.add(b);
+      c.fix='bed';c.obj=b;
+      c.col=addCollider(cx-0.58,cx+0.58,0,0.56,cz-1.06,cz+1.06);
+      DIG.cells.set(kOf(gx,gz),c);
+      toast('Bed made. Press E to sleep.',2200);return;
     }
     if(c.up>=14){toast('That is as high as it will stack.',1600);return;}
     const y0=c.up*DIG.step, y1=y0+DIG.step;
@@ -2487,6 +2543,127 @@
     let dug=0,built=0;
     for(const [,c] of DIG.cells){if(c.d>0)dug++;built+=c.up;}
     return {dug,built,laid:P.built||0,bricks:'endless'};
+  }
+  // ---- what you are holding: bricks, a door, or a bed ----
+  const HOT=[{k:'brick',name:'Brick'},{k:'door',name:'Door'},{k:'bed',name:'Bed'}];
+  let hotSel=0;
+  function setHot(i){hotSel=i;$('hold').textContent=HOT[i].name;
+    toast('Holding: '+HOT[i].name+'   (1 brick · 2 door · 3 bed)',1600);}
+
+  const woodM=(()=>{
+    const c=cvs(128,128),g=c.getContext('2d');
+    g.fillStyle='#6b4a2a';g.fillRect(0,0,128,128);
+    for(let i=0;i<220;i++){
+      g.strokeStyle='rgba('+(52+rr()*54|0)+','+(34+rr()*34|0)+','+(18+rr()*22|0)+','+(0.18+rr()*0.4).toFixed(2)+')';
+      g.lineWidth=0.6+rr()*2.2;g.beginPath();
+      const x=rr()*128;g.moveTo(x,0);
+      for(let y=0;y<128;y+=16)g.lineTo(x+(rr()-0.5)*5,y);
+      g.stroke();
+    }
+    return new THREE.MeshStandardMaterial({map:mkTex(c,1,1),roughness:0.88,metalness:0.02});
+  })();
+  const ironM=M(0x6a6f76,0.42,0.72), sheetM=M(0xd8d2c4,0.92,0), blanketM=M(0x8c3b32,0.92,0);
+
+  function makeDoor(){
+    const pivot=new THREE.Group();
+    const leaf=new THREE.Group();leaf.position.x=0.56;pivot.add(leaf);
+    const panel=new THREE.Mesh(new THREE.BoxGeometry(1.12,2.0,0.10),woodM);
+    panel.position.set(-0.56,1.0,0);panel.castShadow=true;leaf.add(panel);
+    for(const y of [0.40,1.60]){
+      const b=new THREE.Mesh(new THREE.BoxGeometry(1.10,0.13,0.125),ironM);
+      b.position.set(-0.56,y,0);leaf.add(b);
+    }
+    const h=new THREE.Mesh(new THREE.TorusGeometry(0.055,0.016,6,12),ironM);
+    h.position.set(-1.00,1.02,0.085);leaf.add(h);
+    for(const y of [0.42,1.58]){                        // hinges on the post side
+      const hg=new THREE.Mesh(new THREE.CylinderGeometry(0.032,0.032,0.14,8),ironM);
+      hg.position.set(-0.02,y,0);leaf.add(hg);
+    }
+    return {pivot,leaf};
+  }
+  function makeBed(){
+    const g=new THREE.Group();
+    const frame=new THREE.Mesh(new THREE.BoxGeometry(1.10,0.16,2.10),woodM);
+    frame.position.y=0.30;frame.castShadow=true;g.add(frame);
+    for(const [sx,sz] of [[-1,-1],[1,-1],[-1,1],[1,1]]){
+      const leg=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.24,0.12),woodM);
+      leg.position.set(sx*0.47,0.12,sz*0.94);g.add(leg);
+    }
+    const head=new THREE.Mesh(new THREE.BoxGeometry(1.10,0.52,0.10),woodM);
+    head.position.set(0,0.60,-1.03);head.castShadow=true;g.add(head);
+    const mat=new THREE.Mesh(new THREE.BoxGeometry(1.02,0.17,1.96),sheetM);
+    mat.position.y=0.46;mat.castShadow=true;g.add(mat);
+    const quilt=new THREE.Mesh(new THREE.BoxGeometry(1.06,0.10,1.28),blanketM);
+    quilt.position.set(0,0.56,0.34);quilt.castShadow=true;g.add(quilt);
+    const pil=new THREE.Mesh(new THREE.BoxGeometry(0.72,0.13,0.34),sheetM);
+    pil.position.set(0,0.60,-0.72);g.add(pil);
+    return g;
+  }
+  // ---- day and night, which sleeping turns over ----
+  const NIGHT={bg:0x05070d,fog:0x05070d,near:22,far:150,hemiSky:0x2d3a55,hemiGround:0x090d15,
+               hemiI:0.52,sunC:0x9db3e0,sunI:0.34,fillI:0.11,exp:1.14};
+  const DAY={bg:0x8fb6e0,fog:0xbcd2e8,near:40,far:300,hemiSky:0x9dc4ef,hemiGround:0x4a5340,
+             hemiI:0.95,sunC:0xfff0d6,sunI:1.35,fillI:0.26,exp:1.05};
+  let isDay=false;
+  function setTimeOfDay(day){
+    const T=day?DAY:NIGHT;isDay=day;
+    scene.background=new THREE.Color(T.bg);
+    scene.fog.color.setHex(T.fog);scene.fog.near=T.near;scene.fog.far=T.far;
+    hemi.color.setHex(T.hemiSky);hemi.groundColor.setHex(T.hemiGround);hemi.intensity=T.hemiI;
+    sun.color.setHex(T.sunC);sun.intensity=T.sunI;
+    sun.position.set(day?60:-50,day?150:110,day?40:-30);
+    fill.intensity=T.fillI;renderer.toneMappingExposure=T.exp;
+    // the dome is what you actually see overhead, so it has to change too
+    skyDome.material.map=day?skyTexDay:skyTex;skyDome.material.needsUpdate=true;
+  }
+  // ---- sleeping ----
+  let sleep={t:0,phase:0};
+  function sleepIn(){
+    if(sleep.t>0)return;
+    sleep.t=1;sleep.phase=0;
+    toast(isDay?'You lie down and sleep through the day…':'You lie down and sleep through the night…',2200);
+  }
+  function updateSleep(dt){
+    if(sleep.t<=0)return;
+    sleep.t=Math.max(0,sleep.t-dt*0.42);
+    const f=sleep.t>0.5?(1-sleep.t)*2:sleep.t*2;      // fade down then back up
+    $('fade').style.opacity=String(Math.min(1,1-f));
+    if(sleep.phase===0&&sleep.t<0.5){
+      sleep.phase=1;setTimeOfDay(!isDay);P.hp=100;
+      $('hpfill').style.width='100%';$('hpn').textContent='100';
+      toast(isDay?'Morning. You feel rested.':'Night again. You feel rested.',2600);
+    }
+    if(sleep.t<=0)$('fade').style.opacity='0';
+  }
+  // what is in the cell you are facing, if anything you can use
+  function fixtureNear(){
+    let best=null,bd=3.2;
+    for(const [k,c] of DIG.cells){
+      if(!c.fix)continue;
+      const [gx,gz]=k.split(',').map(Number);
+      const d=Math.hypot(cxOf(gx)-P.pos.x,czOf(gz)-P.pos.z);
+      if(d<bd){bd=d;best=c;}
+    }
+    return best;
+  }
+  function useFixture(){
+    const f=fixtureNear();
+    if(!f)return false;
+    if(f.fix==='door'){
+      f.open=!f.open;
+      f.col.alive=!f.open;
+      toast(f.open?'The door swings open.':'The door closes.',1300);
+      return true;
+    }
+    if(f.fix==='bed'){sleepIn();return true;}
+    return false;
+  }
+  function updateFixtures(dt){
+    for(const [,c] of DIG.cells){
+      if(c.fix!=='door'||!c.obj)continue;
+      const want=c.open?-1.45:0;
+      c.obj.leaf.rotation.y+=(want-c.obj.leaf.rotation.y)*Math.min(1,dt*7);
+    }
   }
   // ---- being hidden ----
   // Crouched and still inside a bush, or crouched behind a trunk, and nothing finds you.
@@ -3608,11 +3785,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
