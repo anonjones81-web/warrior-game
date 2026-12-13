@@ -34,12 +34,12 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 96: sword, digging, building</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 97: endless bricks</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    G digs out the ground in front of you, B builds a block back &nbsp; Left click or Q to strike with the sword &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a blade until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
+    G digs out the ground in front of you, B lays a brick (you never run out) &nbsp; Left click or Q to strike with the sword &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a blade until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
   </div>
   <div id="state" class="panel">Truck: <span id="trk">parked</span><br>Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
@@ -2409,7 +2409,8 @@
     if(c.up>0){                       // take the top block back off a wall
       const b=c.blocks.pop();c.up--;
       if(b){scene.remove(b.mesh);b.mesh.geometry.dispose();b.col.alive=false;}
-      DIG.cells.set(kOf(gx,gz),c);P.dirt++;toast('Block back in your hands · '+P.dirt,1200);return;
+      DIG.cells.set(kOf(gx,gz),c);P.built=Math.max(0,(P.built||0)-1);
+      toast('Brick taken back off.',1100);return;
     }
     if(c.d>=DIG.max){toast('That is as deep as the rock lets you go.',1800);return;}
     // Try the dig, then check every hole in the ground can still be walked out of
@@ -2421,21 +2422,20 @@
       if(c.d===0&&c.up===0)DIG.cells.delete(kOf(gx,gz));else DIG.cells.set(kOf(gx,gz),c);
       toast('Dig a step beside it first, or you would not get back out.',2600);return;
     }
-    P.dirt++;
     rebuildGroundHoles();rebuildPits();
     shake=Math.max(shake,0.10);
-    toast('Dug out · '+P.dirt+' block'+(P.dirt===1?'':'s')+' carried',1200);
+    toast('Dug out.',1000);
   }
   function placeHere(){
-    if(P.dirt<=0){toast('Nothing left to build with. Dig some out.',1800);return;}
+    // you never run out: there are always more bricks in the bag
     const a=aimCell();
     if(!a){toast('Too far out to build. Work nearer the middle.',2000);return;}
     const {gx,gz}=a;
     const c=DIG.cells.get(kOf(gx,gz))||{d:0,up:0,blocks:[]};
     if(c.d>0){                        // fill the hole back in first
-      c.d--;DIG.cells.set(kOf(gx,gz),c);P.dirt--;
+      c.d--;DIG.cells.set(kOf(gx,gz),c);
       rebuildGroundHoles();rebuildPits();
-      toast('Filled in · '+P.dirt+' left',1200);return;
+      toast('Filled back in.',1200);return;
     }
     if(c.up>=14){toast('That is as high as it will stack.',1600);return;}
     const y0=c.up*DIG.step, y1=y0+DIG.step;
@@ -2449,8 +2449,8 @@
                           czOf(gz)-DIG.cell/2,czOf(gz)+DIG.cell/2);
     c.blocks=c.blocks||[];c.blocks.push({mesh:m,col});c.up++;
     DIG.cells.set(kOf(gx,gz),c);
-    P.dirt--;
-    toast('Placed · '+P.dirt+' left',1100);
+    P.built=(P.built||0)+1;
+    toast('Brick laid · '+P.built+' so far',1000);
   }
   // Can every dug cell be walked out of? Start from the cells still at ground
   // level and keep adding any hole that has a neighbour you could climb up into.
@@ -2485,7 +2485,7 @@
   function digTally(){
     let dug=0,built=0;
     for(const [,c] of DIG.cells){if(c.d>0)dug++;built+=c.up;}
-    return {dug,built,carried:P.dirt};
+    return {dug,built,laid:P.built||0,bricks:'endless'};
   }
   // ---- being hidden ----
   // Crouched and still inside a bush, or crouched behind a trunk, and nothing finds you.
