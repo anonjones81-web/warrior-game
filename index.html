@@ -34,12 +34,12 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 95: people in the wood</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 96: sword, digging, building</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    Left click or Q to strike with the spear &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a spear until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
+    G digs out the ground in front of you, B builds a block back &nbsp; Left click or Q to strike with the sword &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a blade until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
   </div>
   <div id="state" class="panel">Truck: <span id="trk">parked</span><br>Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
@@ -191,8 +191,26 @@
       g.strokeStyle='rgba('+(60+rr()*70|0)+','+(95+rr()*70|0)+','+(40+rr()*40|0)+','+(0.25+rr()*0.5).toFixed(2)+')';
       g.lineWidth=0.8;g.beginPath();g.moveTo(x,y);g.lineTo(x+(rr()-0.5)*2.4,y-h);g.stroke();}
     return mkTex(c,90,90);})();
-  const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),new THREE.MeshStandardMaterial({map:groundTex,roughness:0.95,metalness:0}));
-  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+  const groundM=new THREE.MeshStandardMaterial({map:groundTex,roughness:0.95,metalness:0});
+  // The middle of the map is laid as a grid of small tiles rather than one sheet,
+  // because you cannot cut a hole in a single sheet. Digging deletes tiles from it.
+  const DIG={cell:1.2,N:160,half:96,step:0.40,max:6,cells:new Map()};
+  const digGeo=new THREE.PlaneGeometry(DIG.N*DIG.cell,DIG.N*DIG.cell,DIG.N,DIG.N);
+  { const uv=digGeo.attributes.uv;    // keep the grass tiling the same as the rest
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*DIG.N*DIG.cell/500*90,uv.getY(i)*DIG.N*DIG.cell/500*90);
+  }
+  const digMesh=new THREE.Mesh(digGeo,groundM);
+  digMesh.rotation.x=-Math.PI/2;digMesh.receiveShadow=true;scene.add(digMesh);
+  const digIndex0=Array.from(digGeo.index.array);
+  // and a frame of four sheets around it for everything further out
+  { const R=250,h=DIG.half;
+    for(const [w,d,cx,cz] of [[2*R,R-h,0,-(h+(R-h)/2)],[2*R,R-h,0,h+(R-h)/2],
+                              [R-h,2*h,-(h+(R-h)/2),0],[R-h,2*h,h+(R-h)/2,0]]){
+      const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),groundM);
+      m.rotation.x=-Math.PI/2;m.position.set(cx,0,cz);m.receiveShadow=true;scene.add(m);
+    }
+  }
+  const ground=digMesh;
 
   function roadCanvas(lines){const c=cvs(256,256),g=c.getContext('2d');g.fillStyle='#2d3036';g.fillRect(0,0,256,256);
     for(let i=0;i<5000;i++){g.fillStyle='rgba('+(rr()<0.5?'0,0,0':'255,255,255')+','+(rr()*0.08)+')';g.fillRect(rr()*256,rr()*256,1+rr()*2,1+rr()*2);}
@@ -1087,30 +1105,68 @@
   const AL=makeArm(-1),AR=makeArm(1);
   const armL=AL.g,armR=AR.g,elbL=AL.el,elbR=AR.el;
   // --- spear: ash shaft, bound socket, leaf-shaped head, iron butt cap ---
+  // A sword. It keeps the spear's names so everything already wired to it - the
+  // swing, the swap between hand and back - goes on working unchanged.
   const spear=new THREE.Group();
-  { const shaftM=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.9,metalness:0.02}),
-          headM=M(0xb6bcc6,0.28,0.92), bindM=M(0x2f3524,0.95,0);
-    const sh=new THREE.Mesh(new THREE.CylinderGeometry(0.0165,0.0185,1.62,12),shaftM);
-    sh.castShadow=true;spear.add(sh);
-    // head
-    const hd=new THREE.Mesh(new THREE.ConeGeometry(0.040,0.235,4),headM);
-    hd.position.y=0.925;hd.rotation.y=Math.PI/4;hd.scale.z=0.34;hd.castShadow=true;spear.add(hd);
-    const sock=new THREE.Mesh(new THREE.CylinderGeometry(0.0235,0.0205,0.085,10),headM);
-    sock.position.y=0.820;spear.add(sock);
-    for(const y of [0.762,0.726,-0.60]){
-      const b=new THREE.Mesh(new THREE.TorusGeometry(0.0205,0.0048,6,14),bindM);
-      b.position.y=y;b.rotation.x=Math.PI/2;spear.add(b); }
-    // grip wrap in the middle, where his hand goes
-    const grip=new THREE.Mesh(new THREE.CylinderGeometry(0.0205,0.0205,0.26,12),bindM);
-    grip.position.y=-0.02;spear.add(grip);
-    const butt=new THREE.Mesh(new THREE.ConeGeometry(0.0205,0.075,10),headM);
-    butt.position.y=-0.845;butt.rotation.x=Math.PI;spear.add(butt); }
+  { const steelM=M(0xc2c9d2,0.20,0.95), darkSteel=M(0x6d757f,0.32,0.88),
+          gripM=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.88,metalness:0.03}),
+          brassM=M(0xb08a42,0.30,0.88);
+    // blade: a long tapering lens, not a flat slab
+    const BL=0.86;
+    const blade=new THREE.Mesh(new THREE.CylinderGeometry(0.047,0.030,BL,4,1),steelM);
+    blade.rotation.y=Math.PI/4;blade.scale.z=0.26;blade.position.y=0.145+BL/2;
+    blade.castShadow=true;spear.add(blade);
+    // the point
+    const tip=new THREE.Mesh(new THREE.ConeGeometry(0.030,0.145,4),steelM);
+    tip.rotation.y=Math.PI/4;tip.scale.z=0.26;tip.position.y=0.145+BL+0.070;
+    tip.castShadow=true;spear.add(tip);
+    // the fuller, the groove down the middle of the blade
+    const ful=new THREE.Mesh(new THREE.BoxGeometry(0.016,BL*0.80,0.0075),darkSteel);
+    ful.position.set(0,0.145+BL*0.46,0.0075);spear.add(ful);
+    const ful2=ful.clone();ful2.position.z=-0.0075;spear.add(ful2);
+    // crossguard, swept a little towards the point
+    const gu=new THREE.Mesh(new THREE.BoxGeometry(0.300,0.034,0.044),brassM);
+    gu.position.y=0.132;gu.castShadow=true;spear.add(gu);
+    for(const sx of [-1,1]){
+      const q=new THREE.Mesh(new THREE.SphereGeometry(0.023,12,10),brassM);
+      q.scale.set(1.0,0.72,0.86);q.position.set(sx*0.150,0.138,0);spear.add(q);
+    }
+    // the ricasso block where the blade meets the guard
+    const ric=new THREE.Mesh(new THREE.CylinderGeometry(0.030,0.034,0.040,8),darkSteel);
+    ric.position.y=0.162;spear.add(ric);
+    // grip, wrapped, with a rising ridge of binding
+    const grip=new THREE.Mesh(new THREE.CylinderGeometry(0.0205,0.0235,0.195,12),gripM);
+    grip.position.y=0.028;grip.castShadow=true;spear.add(grip);
+    for(let i=0;i<7;i++){
+      const w=new THREE.Mesh(new THREE.TorusGeometry(0.0222,0.0032,5,12),M(0x2b2218,0.95,0));
+      w.position.y=-0.052+i*0.028;w.rotation.x=Math.PI/2;w.rotation.z=0.22;spear.add(w);
+    }
+    // pommel
+    const pom=new THREE.Mesh(new THREE.SphereGeometry(0.036,16,12),brassM);
+    pom.scale.set(1.0,0.80,0.80);pom.position.y=-0.086;pom.castShadow=true;spear.add(pom);
+    const cap=new THREE.Mesh(new THREE.CylinderGeometry(0.010,0.010,0.018,8),brassM);
+    cap.position.y=-0.122;spear.add(cap);
+  }
+  // a scabbard on his back for it to live in
+  { const scabM=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.9,metalness:0.02}),
+          fitM=M(0xb08a42,0.3,0.88);
+    const sc=new THREE.Group();sc.position.set(-0.10,0.16,-0.286);
+    sc.rotation.set(0.16,0,-0.62);torso.add(sc);
+    const body=new THREE.Mesh(new THREE.BoxGeometry(0.072,0.92,0.030),scabM);
+    body.position.y=0.50;body.castShadow=true;sc.add(body);
+    for(const y of [0.18,0.62,0.93]){
+      const r=new THREE.Mesh(new THREE.BoxGeometry(0.082,0.030,0.040),fitM);
+      r.position.y=y;sc.add(r);
+    }
+    const th=new THREE.Mesh(new THREE.ConeGeometry(0.030,0.075,8),fitM);
+    th.position.y=0.045;th.rotation.x=Math.PI;sc.add(th);
+  }
   // slung diagonally across his back when he is not using it
-  const spearBack=new THREE.Group();spearBack.position.set(-0.05,0.20,-0.272);
+  const spearBack=new THREE.Group();spearBack.position.set(-0.10,0.32,-0.286);
   spearBack.rotation.set(0.16,0,-0.62);torso.add(spearBack);
   // held in the right hand when he fights
   const spearHand=new THREE.Group();spearHand.position.set(0,-0.055,0.035);
-  spearHand.rotation.set(2.90,0,0);AR.hand.add(spearHand);
+  spearHand.rotation.set(1.62,0,0);AR.hand.add(spearHand);
   spearBack.add(spear);
   // --- the rail cannon: a two-handed thing that fires a bolt straight through a street ---
   const cannon=new THREE.Group();
@@ -1361,7 +1417,7 @@
   function fmt(t){t=Math.max(0,Math.floor(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 
   // ================= Player =================
-  const P={gv:new THREE.Vector3(),pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
+  const P={dirt:0,gv:new THREE.Vector3(),pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
            hp:100,inv:0,atkT:0,atkCd:0,combo:0,hitDone:false,stuckT:0,land:0,landT:0,spaceT:0,
            duck:false,dodgeT:0,dodgeX:0,dodgeZ:0,flipT:0,tapKey:'',tapT:0};
   const R=0.4,H=1.9,STEP=0.42;
@@ -1370,7 +1426,14 @@
   let attackQueued=false;
   const ov=(c,c0)=>c.alive&&true;
   function overlapXZ(c,x,z){return x>c.x0-R&&x<c.x1+R&&z>c.z0-R&&z<c.z1+R;}
-  function groundAt(x,z,feet){let g=0;
+  function groundAt(x,z,feet){
+    let g=0;
+    // a cell that has been dug out has its floor lower than the world's
+    if(typeof DIG!=='undefined'&&DIG.cells.size){
+      const gx=Math.floor((x+DIG.N*DIG.cell/2)/DIG.cell),gz=Math.floor((z+DIG.N*DIG.cell/2)/DIG.cell);
+      const cl=DIG.cells.get(gx+','+gz);
+      if(cl&&cl.d>0&&cl.up===0)g=-cl.d*DIG.step;
+    }
     const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(c.y1<=feet+STEP&&c.y1>g&&overlapXZ(c,x,z))g=c.y1;}return g;}
   function blockedAt(x,z,feet){const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(!c.alive)continue;if(feet+STEP<c.y1&&feet+H>c.y0&&overlapXZ(c,x,z))return true;}return false;}
   function pointIn(x,y,z){const L=near(x,z);for(let i=0;i<L.length;i++){const c=L[i];if(c.alive&&x>=c.x0&&x<=c.x1&&y>=c.y0&&y<=c.y1&&z>=c.z0&&z<=c.z1)return c;}return null;}
@@ -1442,6 +1505,10 @@
       const b=findBreakable();
       if(b)breakIt(b);              // a window in front of him still comes first
       else { const n=callFolk(); if(!n)callBeasts(); }
+    }
+    if(e.code==='KeyG'&&!e.repeat&&!truck.inIt){digHere();}
+    if(e.code==='KeyB'&&!e.repeat&&!truck.inIt){placeHere();}
+    if(false){
     }
     if(e.code==='KeyE'&&mission.phase==='active')interact();
     if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief')startMission();}
@@ -2244,6 +2311,181 @@
       const gy=groundAt(f.g.position.x,f.g.position.z,f.g.position.y+0.4);
       f.g.position.y+=(gy-f.g.position.y)*Math.min(1,dt*8);
     }
+  }
+  // ---- digging, and building a base out of what you dig ----
+  // The ground in the middle of the map is a grid of tiles. Digging deletes the
+  // tile you are standing in front of and drops the floor by one step; what comes
+  // out becomes a block you can stack back up into walls.
+  const HALF=DIG.N*DIG.cell/2;
+  const gxOf=(x)=>Math.floor((x+HALF)/DIG.cell);
+  const gzOf=(z)=>Math.floor((z+HALF)/DIG.cell);
+  const inGrid=(gx,gz)=>gx>=0&&gz>=0&&gx<DIG.N&&gz<DIG.N;
+  const cxOf=(gx)=>gx*DIG.cell-HALF+DIG.cell/2;
+  const czOf=(gz)=>gz*DIG.cell-HALF+DIG.cell/2;
+  const kOf=(gx,gz)=>gx+','+gz;
+  const depthAt=(gx,gz)=>{const c=DIG.cells.get(kOf(gx,gz));return c?c.d:0;};
+  const stackAt=(gx,gz)=>{const c=DIG.cells.get(kOf(gx,gz));return c?c.up:0;};
+  // the height of whatever you would stand on in a cell
+  function cellTop(gx,gz){
+    const c=DIG.cells.get(kOf(gx,gz));
+    if(!c)return 0;
+    return c.up>0 ? c.up*DIG.step : -c.d*DIG.step;
+  }
+  const dirtM=(()=>{
+    const c=cvs(128,128),g=c.getContext('2d');
+    g.fillStyle='#5b4433';g.fillRect(0,0,128,128);
+    for(let i=0;i<2600;i++){
+      g.fillStyle='rgba('+(44+rr()*78|0)+','+(32+rr()*56|0)+','+(22+rr()*40|0)+','+(0.18+rr()*0.5).toFixed(2)+')';
+      g.fillRect(rr()*128,rr()*128,1+rr()*4,1+rr()*4);
+    }
+    for(let i=0;i<70;i++){   // small stones through it
+      g.fillStyle='rgba('+(118+rr()*60|0)+','+(112+rr()*54|0)+','+(104+rr()*50|0)+',0.75)';
+      g.beginPath();g.arc(rr()*128,rr()*128,1+rr()*2.6,0,6.283);g.fill();
+    }
+    return new THREE.MeshStandardMaterial({map:mkTex(c,1,1),roughness:0.96,metalness:0,side:THREE.DoubleSide});
+  })();
+  // Freshly turned earth down in a hole catches almost no light at night and was
+  // reading as a black void. A little glow of its own keeps it looking like soil.
+  const pitM=dirtM.clone();
+  pitM.emissive=new THREE.Color(0x3a2a1c);pitM.emissiveIntensity=1.0;
+  pitM.side=THREE.DoubleSide;
+  // one mesh holds every pit floor and pit wall; it is rebuilt when you dig
+  let pitMesh=null;
+  function rebuildPits(){
+    const V=[],NM=[],UV=[];
+    const quad=(a,b,c,d,n)=>{
+      for(const p of [a,b,c, a,c,d]){V.push(p[0],p[1],p[2]);NM.push(n[0],n[1],n[2]);}
+      UV.push(0,0, 1,0, 1,1, 0,0, 1,1, 0,1);
+    };
+    for(const [k,cl] of DIG.cells){
+      if(cl.d<=0)continue;
+      const [gx,gz]=k.split(',').map(Number);
+      const x0=gx*DIG.cell-HALF,x1=x0+DIG.cell;
+      const z0=gz*DIG.cell-HALF,z1=z0+DIG.cell;
+      const y=-cl.d*DIG.step;
+      quad([x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1],[0,1,0]);   // the floor
+      // a wall on each side that is open to shallower ground
+      const sides=[[-1,0,[x0,z0],[x0,z1]],[1,0,[x1,z1],[x1,z0]],
+                   [0,-1,[x1,z0],[x0,z0]],[0,1,[x0,z1],[x1,z1]]];
+      for(const [dx,dz,pA,pB] of sides){
+        const nd=inGrid(gx+dx,gz+dz)?depthAt(gx+dx,gz+dz):0;
+        if(nd>=cl.d)continue;
+        const yt=-nd*DIG.step;
+        quad([pA[0],y,pA[1]],[pB[0],y,pB[1]],[pB[0],yt,pB[1]],[pA[0],yt,pA[1]],[-dx,0,-dz]);
+      }
+    }
+    if(pitMesh){scene.remove(pitMesh);pitMesh.geometry.dispose();pitMesh=null;}
+    if(!V.length)return;
+    const g2=new THREE.BufferGeometry();
+    g2.setAttribute('position',new THREE.Float32BufferAttribute(V,3));
+    g2.setAttribute('normal',new THREE.Float32BufferAttribute(NM,3));
+    g2.setAttribute('uv',new THREE.Float32BufferAttribute(UV,2));
+    pitMesh=new THREE.Mesh(g2,pitM);pitMesh.receiveShadow=false;pitMesh.renderOrder=1;scene.add(pitMesh);
+  }
+  // delete the grass tiles over every dug cell
+  function rebuildGroundHoles(){
+    const keep=[];
+    const removed=new Set();
+    for(const [k,cl] of DIG.cells)if(cl.d>0)removed.add(k);
+    for(let iz=0;iz<DIG.N;iz++)for(let ix=0;ix<DIG.N;ix++){
+      if(removed.has(ix+','+iz))continue;
+      const o=(iz*DIG.N+ix)*6;
+      for(let q=0;q<6;q++)keep.push(digIndex0[o+q]);
+    }
+    digGeo.setIndex(keep);
+  }
+  // which cell is he looking at? the one a pace in front of his feet
+  function aimCell(){
+    const fx=Math.sin(P.face),fz=Math.cos(P.face);
+    const ax=P.pos.x+fx*1.5, az=P.pos.z+fz*1.5;
+    const gx=gxOf(ax),gz=gzOf(az);
+    return inGrid(gx,gz)?{gx,gz}:null;
+  }
+  function digHere(){
+    const a=aimCell();
+    if(!a){toast('Too far out for digging. Work nearer the middle.',2000);return;}
+    const {gx,gz}=a;
+    const c=DIG.cells.get(kOf(gx,gz))||{d:0,up:0,blocks:[]};
+    if(c.up>0){                       // take the top block back off a wall
+      const b=c.blocks.pop();c.up--;
+      if(b){scene.remove(b.mesh);b.mesh.geometry.dispose();b.col.alive=false;}
+      DIG.cells.set(kOf(gx,gz),c);P.dirt++;toast('Block back in your hands · '+P.dirt,1200);return;
+    }
+    if(c.d>=DIG.max){toast('That is as deep as the rock lets you go.',1800);return;}
+    // Try the dig, then check every hole in the ground can still be walked out of
+    // one step at a time. If this one would leave a wall he cannot climb, refuse it.
+    const wasD=c.d;
+    c.d++;DIG.cells.set(kOf(gx,gz),c);
+    if(!allPitsEscapable()){
+      c.d=wasD;
+      if(c.d===0&&c.up===0)DIG.cells.delete(kOf(gx,gz));else DIG.cells.set(kOf(gx,gz),c);
+      toast('Dig a step beside it first, or you would not get back out.',2600);return;
+    }
+    P.dirt++;
+    rebuildGroundHoles();rebuildPits();
+    shake=Math.max(shake,0.10);
+    toast('Dug out · '+P.dirt+' block'+(P.dirt===1?'':'s')+' carried',1200);
+  }
+  function placeHere(){
+    if(P.dirt<=0){toast('Nothing left to build with. Dig some out.',1800);return;}
+    const a=aimCell();
+    if(!a){toast('Too far out to build. Work nearer the middle.',2000);return;}
+    const {gx,gz}=a;
+    const c=DIG.cells.get(kOf(gx,gz))||{d:0,up:0,blocks:[]};
+    if(c.d>0){                        // fill the hole back in first
+      c.d--;DIG.cells.set(kOf(gx,gz),c);P.dirt--;
+      rebuildGroundHoles();rebuildPits();
+      toast('Filled in · '+P.dirt+' left',1200);return;
+    }
+    if(c.up>=14){toast('That is as high as it will stack.',1600);return;}
+    const y0=c.up*DIG.step, y1=y0+DIG.step;
+    // do not seal him inside his own wall
+    if(Math.abs(P.pos.x-cxOf(gx))<0.9&&Math.abs(P.pos.z-czOf(gz))<0.9&&
+       P.pos.y<y1&&P.pos.y+H>y0){toast('Step back - you are standing there.',1800);return;}
+    const m=new THREE.Mesh(new THREE.BoxGeometry(DIG.cell,DIG.step,DIG.cell),dirtM);
+    m.position.set(cxOf(gx),(y0+y1)/2,czOf(gz));
+    m.castShadow=true;m.receiveShadow=true;scene.add(m);
+    const col=addCollider(cxOf(gx)-DIG.cell/2,cxOf(gx)+DIG.cell/2,y0,y1,
+                          czOf(gz)-DIG.cell/2,czOf(gz)+DIG.cell/2);
+    c.blocks=c.blocks||[];c.blocks.push({mesh:m,col});c.up++;
+    DIG.cells.set(kOf(gx,gz),c);
+    P.dirt--;
+    toast('Placed · '+P.dirt+' left',1100);
+  }
+  // Can every dug cell be walked out of? Start from the cells still at ground
+  // level and keep adding any hole that has a neighbour you could climb up into.
+  function allPitsEscapable(){
+    const dug=[];
+    for(const [k,c] of DIG.cells)if(c.d>0)dug.push([k,c.d]);
+    if(!dug.length)return true;
+    const R=new Set();           // cells you can reach the surface from
+    let grew=true;
+    while(grew){
+      grew=false;
+      for(const [k,d] of dug){
+        if(R.has(k))continue;
+        const [gx,gz]=k.split(',').map(Number);
+        for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const nk=kOf(gx+dx,gz+dz);
+          if(!inGrid(gx+dx,gz+dz))continue;
+          const nd=depthAt(gx+dx,gz+dz);
+          if(nd<d-1)continue;                    // too big a climb
+          if(nd===0||R.has(nk)){R.add(k);grew=true;break;}
+        }
+      }
+    }
+    return R.size===dug.length;
+  }
+  function digFloorAt(x,z){
+    if(!DIG.cells.size)return 0;
+    const gx=gxOf(x),gz=gzOf(z);
+    const c=DIG.cells.get(kOf(gx,gz));
+    return (c&&c.d>0&&c.up===0)?-c.d*DIG.step:0;
+  }
+  function digTally(){
+    let dug=0,built=0;
+    for(const [,c] of DIG.cells){if(c.d>0)dug++;built+=c.up;}
+    return {dug,built,carried:P.dirt};
   }
   // ---- being hidden ----
   // Crouched and still inside a bush, or crouched behind a trunk, and nothing finds you.
@@ -3051,7 +3293,10 @@
       P.pos.y=g;P.vy=0;P.onGround=true;}
     else if(P.onGround&&P.vy<=0&&P.pos.y-g<0.4&&!P.flying){P.pos.y=g;}
     else if(P.pos.y>g+0.05)P.onGround=false;
-    if(P.pos.y<0){P.pos.y=0;P.vy=0;P.onGround=true;}
+    // the world's floor used to be a flat zero, which meant he could never get
+    // down into anything he dug; now it follows the bottom of the hole he is in
+    const fl=digFloorAt(P.pos.x,P.pos.z);
+    if(P.pos.y<fl){P.pos.y=fl;P.vy=0;P.onGround=true;}
     P.pos.x=Math.max(-240,Math.min(240,P.pos.x));P.pos.z=Math.max(-240,Math.min(240,P.pos.z));
     return {sprint,moving:P.onGround&&P.speed>0.1};
   }
@@ -3363,7 +3608,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
