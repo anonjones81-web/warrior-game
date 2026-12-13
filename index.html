@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 94: the mouth is part of the face</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 95: people in the wood</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -1441,7 +1441,7 @@
     if(e.code==='KeyF'&&!e.repeat&&(mission.phase==='active'||mission.phase==='free')){
       const b=findBreakable();
       if(b)breakIt(b);              // a window in front of him still comes first
-      else callBeasts();
+      else { const n=callFolk(); if(!n)callBeasts(); }
     }
     if(e.code==='KeyE'&&mission.phase==='active')interact();
     if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief')startMission();}
@@ -1946,6 +1946,7 @@
   // spear or the cannon and whatever it was stalking is let off. F calls the
   // animals near you to follow; walk them inside the fence and they are safe.
   const SANC={x:0,z:10,r:15};
+  const GATE={x:SANC.x+Math.cos(Math.PI*1.5)*SANC.r, z:SANC.z+Math.sin(Math.PI*1.5)*SANC.r};
   {
     const postM=M(0x5a4530,0.95,0),railM=M(0x6b5438,0.95,0),signM=M(0x8a6a3e,0.9,0);
     const gateA=Math.PI*1.5;                       // the way in faces the spawn
@@ -2038,6 +2039,210 @@
       g.position.set(x,0,z);g.rotation.y=Math.random()*6.283;scene.add(g);
       poachers.push({g,head,arms,legs,state:'patrol',down:0,walk:0,
                      alert:0,seen:0,tx:x,tz:z,t:Math.random()*4,hitCd:0,delay:0,aim:0,target:null});
+    }
+  }
+  // ---- the people out in the wood ----
+  // Villagers caught out when the monsters came. They run from whatever is nearest,
+  // they tire, and a monster that reaches one carries it off. Call them with F and
+  // lead them inside the fence.
+  const folk=[];
+  {
+    const SHIRTS=[0x6b4a3a,0x3f5668,0x6d6a4a,0x7a4348,0x44584a,0x5d5466,0x7b6a4e];
+    for(let i=0;i<14;i++){
+      const g=new THREE.Group();
+      const sh=M(SHIRTS[i%SHIRTS.length],0.95,0),
+            tr=M(0x33302c,0.96,0),
+            sk=M(0x9b7a5c,0.86,0),
+            hr=M([0x241a12,0x4a3524,0x6b5a44,0x1a1510][i%4],0.95,0);
+      const tall=0.92+Math.random()*0.16;
+      g.scale.setScalar(tall);
+      g.add(ball(0.155,sh,0,1.26,0,1.0,1.25,0.72));              // chest
+      g.add(ball(0.135,sh,0,1.00,0,0.98,1.0,0.70));              // waist
+      const hd=new THREE.Group();hd.position.set(0,1.56,0);g.add(hd);
+      hd.add(ball(0.105,sk,0,0,0,0.92,1.12,0.98));
+      hd.add(ball(0.108,hr,0,0.030,-0.014,0.94,0.96,1.00));
+      for(const sx of [-1,1])hd.add(ball(0.016,sk,sx*0.082,-0.004,0.004,0.36,1.05,0.70));
+      hd.add(seg(0.046,0.052,0.10,sk)).position.set(0,-0.115,0);
+      const arms=[],legs=[];
+      for(const sx of [-1,1]){
+        const a=new THREE.Group();a.position.set(sx*0.165,1.40,0);g.add(a);
+        a.add(seg(0.046,0.038,0.34,sh));
+        const fo=new THREE.Group();fo.position.y=-0.34;a.add(fo);
+        fo.add(seg(0.038,0.032,0.32,sk));
+        arms.push({sh:a,fo});
+        const h=new THREE.Group();h.position.set(sx*0.085,0.92,0);g.add(h);
+        h.add(seg(0.062,0.050,0.46,tr));
+        const lo=new THREE.Group();lo.position.y=-0.46;h.add(lo);
+        lo.add(seg(0.050,0.042,0.44,tr));
+        lo.add(mesh(new THREE.BoxGeometry(0.10,0.055,0.22),M(0x241f1a,0.95,0),0,-0.45,0.04));
+        legs.push({hip:h,low:lo});
+      }
+      g.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+      let x=0,z=0;
+      for(let k=0;k<300;k++){
+        x=(Math.random()*2-1)*150;z=(Math.random()*2-1)*150;
+        if(inWater(x,z,-3)||blockedAt(x,z,0))continue;
+        const dS=Math.hypot(x-SANC.x,z-SANC.z);
+        if(dS<SANC.r+6||dS>120)continue;          // out in the wood, not already safe
+        break;
+      }
+      g.position.set(x,0,z);g.rotation.y=Math.random()*6.283;scene.add(g);
+      folk.push({g,hd,arms,legs,state:'out',walk:0,fear:0,t:Math.random()*4,
+                 tx:x,tz:z,down:0,stam:1,cry:0});
+    }
+  }
+  function folkTally(){
+    let safe=0,lost=0,out=0;
+    for(const f of folk){ if(f.state==='safe')safe++; else if(f.state==='lost')lost++; else out++; }
+    return {safe,lost,out};
+  }
+  function callFolk(){
+    let n=0;for(const f of folk)if(f.state==='follow')n++;
+    if(n){for(const f of folk)if(f.state==='follow')f.state='out';
+      toast('You wave them off.',1600);return 0;}
+    let called=0;
+    for(const f of folk){
+      if(f.state==='safe'||f.state==='lost')continue;
+      if(Math.hypot(f.g.position.x-P.pos.x,f.g.position.z-P.pos.z)>30)continue;
+      f.state='follow';f.fear=0;called++;
+    }
+    if(called)toast(called+(called===1?' person is':' people are')+' behind you. Get them inside the fence.',2600);
+    return called;
+  }
+  function nearestMonsterTo(x,z,within){
+    let best=null,bd=within;
+    for(const m of poachers){
+      if(m.down)continue;
+      const d=Math.hypot(m.g.position.x-x,m.g.position.z-z);
+      if(d<bd){bd=d;best=m;}
+    }
+    return best?{m:best,d:bd}:null;
+  }
+  function updateFolk(dt){
+    for(const f of folk){
+      const g=f.g;
+      if(f.state==='lost'){
+        f.down=Math.min(1,f.down+dt*2.4);g.rotation.x=-Math.PI/2*f.down;continue;
+      }
+      if(f.state==='safe'){
+        const k=Math.min(1,dt*5);
+        for(const L of f.legs){L.hip.rotation.x+=(0-L.hip.rotation.x)*k;L.low.rotation.x+=(0-L.low.rotation.x)*k;}
+        for(const a of f.arms){a.sh.rotation.x+=(0-a.sh.rotation.x)*k;a.fo.rotation.x+=(0-a.fo.rotation.x)*k;}
+        continue;
+      }
+      const threat=nearestMonsterTo(g.position.x,g.position.z,36);
+      // caught
+      if(threat&&threat.d<1.5){
+        f.state='lost';toast('One of them has been taken.',2400);
+        shake=Math.max(shake,0.25);continue;
+      }
+      if(f.state==='follow'){
+        if(inSanctuary(g.position.x,g.position.z)){
+          f.state='safe';toast('Safe, inside the fence.',2000);continue;
+        }
+        // Once you are inside, they cannot follow you through the fence, so they
+        // make for the gateway instead and come in the way a person would.
+        let tgx=P.pos.x,tgz=P.pos.z;
+        const insideMe=inSanctuary(P.pos.x,P.pos.z);
+        const toS=Math.hypot(g.position.x-SANC.x,g.position.z-SANC.z);
+        if(insideMe||toS<SANC.r+9){
+          const dg=Math.hypot(g.position.x-GATE.x,g.position.z-GATE.z);
+          if(dg>2.6){ tgx=GATE.x;tgz=GATE.z; }
+          else { tgx=SANC.x;tgz=SANC.z; }
+        }
+        const dx=tgx-g.position.x,dz=tgz-g.position.z,d=Math.hypot(dx,dz);
+        if(d>0.9){
+          const sp=Math.min(d,(d>9?8.4:5.2)*dt);
+          const moved=walkToward(f,dx/d,dz/d,sp,dt);
+          step(f,moved,true);
+        }else settle(f,dt);
+        ground(f,dt);continue;
+      }
+      // out in the wood: run from whatever is closest
+      if(threat&&threat.d<30)f.fear=Math.max(f.fear,1.6);
+      f.fear=Math.max(0,f.fear-dt*0.5);
+      let running=false;
+      if(f.fear>0&&threat){
+        running=true;
+        f.stam=Math.max(0.62,f.stam-dt*0.045);
+        const ax=(g.position.x-threat.m.g.position.x)/threat.d,
+              az=(g.position.z-threat.m.g.position.z)/threat.d;
+        // head for the fence if it is the better way out, otherwise any clear gap
+        const sx=SANC.x-g.position.x,sz=SANC.z-g.position.z,sd=Math.hypot(sx,sz)||1;
+        let bs=-1e9,bx=ax,bz=az;
+        for(let k=0;k<12;k++){
+          const a=k*Math.PI/6,ox=Math.sin(a),oz=Math.cos(a);
+          let sc=(ox*ax+oz*az)*2.4+(ox*sx/sd+oz*sz/sd)*1.5,clear=0;
+          for(const r of [1.6,3.4,5.4]){
+            if(blockedAt(g.position.x+ox*r,g.position.z+oz*r,g.position.y))break;
+            clear=r;
+          }
+          sc+=clear*0.8;if(clear<1.6)sc-=8;
+          if(sc>bs){bs=sc;bx=ox;bz=oz;}
+        }
+        f.tx=g.position.x+bx*16;f.tz=g.position.z+bz*16;
+        f.cry-=dt;
+        if(f.cry<=0){f.cry=3+Math.random()*4;
+          if(Math.hypot(g.position.x-P.pos.x,g.position.z-P.pos.z)<34)
+            toast('Someone is screaming out in the trees.',1500);}
+      }else{
+        f.stam=Math.min(1,f.stam+dt*0.12);
+        f.t-=dt;
+        if(f.t<=0){f.t=4+Math.random()*7;
+          const a=Math.random()*6.283,r=2+Math.random()*7;
+          f.tx=g.position.x+Math.cos(a)*r;f.tz=g.position.z+Math.sin(a)*r;}
+        if(inSanctuary(g.position.x,g.position.z)){f.state='safe';continue;}
+      }
+      const ddx=f.tx-g.position.x,ddz=f.tz-g.position.z,dd=Math.hypot(ddx,ddz);
+      if(dd>0.5){
+        const sp=Math.min(dd,(running?6.6*f.stam:1.3)*dt);
+        step(f,walkToward(f,ddx/dd,ddz/dd,sp,dt),running);
+      }else settle(f,dt);
+      ground(f,dt);
+    }
+    // Head for a point, but go round whatever is in the way: score twelve
+    // directions by how well they point at the target and how far they stay clear.
+    function walkToward(f,ux,uz,sp,dt){
+      const g=f.g;
+      let bs=-1e9,bx=ux,bz=uz;
+      for(let k=0;k<12;k++){
+        const a=k*Math.PI/6,ox=Math.sin(a),oz=Math.cos(a);
+        let sc=(ox*ux+oz*uz)*3.0,clear=0;
+        for(const r of [1.2,2.6,4.2]){
+          if(blockedAt(g.position.x+ox*r,g.position.z+oz*r,g.position.y))break;
+          clear=r;
+        }
+        sc+=clear*0.9;if(clear<1.2)sc-=9;
+        if(sc>bs){bs=sc;bx=ox;bz=oz;}
+      }
+      let a2=Math.atan2(bx,bz)-g.rotation.y;a2=Math.atan2(Math.sin(a2),Math.cos(a2));
+      g.rotation.y+=a2*Math.min(1,dt*7);
+      const nx=g.position.x+bx*sp,nz=g.position.z+bz*sp;
+      let moved=0;
+      if(Math.abs(nx)<212&&!blockedAt(nx,g.position.z,g.position.y)){g.position.x=nx;moved+=Math.abs(bx*sp);}
+      if(Math.abs(nz)<212&&!blockedAt(g.position.x,nz,g.position.y)){g.position.z=nz;moved+=Math.abs(bz*sp);}
+      return moved;
+    }
+    function step(f,sp,running){
+      f.walk+=sp*(running?3.2:2.6);
+      const a=Math.sin(f.walk)*(running?1.05:0.42);
+      f.legs[0].hip.rotation.x=a;f.legs[1].hip.rotation.x=-a;
+      for(const L of f.legs)L.low.rotation.x=-Math.abs(L.hip.rotation.x)*0.6;
+      // arms up and flailing when they are running for their lives
+      f.arms[0].sh.rotation.x=running?-2.1+Math.sin(f.walk*1.4)*0.30:-a*0.7;
+      f.arms[1].sh.rotation.x=running?-2.1-Math.sin(f.walk*1.4)*0.30:a*0.7;
+      for(const am of f.arms)am.fo.rotation.x=running?-0.7:-0.2;
+      f.g.position.y=Math.abs(Math.sin(f.walk*2))*(running?0.055:0.015);
+    }
+    function settle(f,dt){
+      const k=Math.min(1,dt*5);
+      for(const L of f.legs){L.hip.rotation.x+=(0-L.hip.rotation.x)*k;L.low.rotation.x+=(0-L.low.rotation.x)*k;}
+      for(const a of f.arms){a.sh.rotation.x+=(0-a.sh.rotation.x)*k;a.fo.rotation.x+=(-0.15-a.fo.rotation.x)*k;}
+      f.g.position.y+=(0-f.g.position.y)*k;
+    }
+    function ground(f,dt){
+      const gy=groundAt(f.g.position.x,f.g.position.z,f.g.position.y+0.4);
+      f.g.position.y+=(gy-f.g.position.y)*Math.min(1,dt*8);
     }
   }
   // ---- being hidden ----
@@ -2153,11 +2358,21 @@
       let tx,tz,fast=false;
       if(m.alert>0){ tx=m.tx;tz=m.tz;fast=true; }
       else{
-        m.t-=dt;
-        if(m.t<=0){m.t=4+Math.random()*7;
-          const a=Math.random()*6.283,r=6+Math.random()*16;
-          m.tx=g.position.x+Math.cos(a)*r;m.tz=g.position.z+Math.sin(a)*r;}
-        tx=m.tx;tz=m.tz;
+        // nothing on you: it goes for whoever is nearest instead
+        let prey=null,pd=58;
+        for(const f of folk){
+          if(f.state==='safe'||f.state==='lost')continue;
+          const q=Math.hypot(f.g.position.x-g.position.x,f.g.position.z-g.position.z);
+          if(q<pd){pd=q;prey=f;}
+        }
+        if(prey){ tx=prey.g.position.x;tz=prey.g.position.z;fast=pd<26; }
+        else{
+          m.t-=dt;
+          if(m.t<=0){m.t=4+Math.random()*7;
+            const a=Math.random()*6.283,r=6+Math.random()*16;
+            m.tx=g.position.x+Math.cos(a)*r;m.tz=g.position.z+Math.sin(a)*r;}
+          tx=m.tx;tz=m.tz;
+        }
       }
       const ddx=tx-g.position.x,ddz=tz-g.position.z,dd=Math.hypot(ddx,ddz);
       let moved=0;
@@ -2195,8 +2410,10 @@
       g.rotation.x=0;
     }
     const t=beastTally();
+    const ft=folkTally();
     $('ani').textContent=(hidden?'HIDDEN ('+hideWhy+')':hideWhy)
-      +' · '+poachersLeft()+' still out there'+(hunting?' · '+hunting+' hunting you':'');
+      +' · '+poachersLeft()+' monsters'+(hunting?' · '+hunting+' hunting you':'')
+      +' · people: '+ft.safe+' safe, '+ft.out+' still out there'+(ft.lost?', '+ft.lost+' taken':'');
   }
 
   // ================= the torch =================
@@ -3142,11 +3359,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   frame();
 })();
 </script>
