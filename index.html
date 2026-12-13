@@ -34,7 +34,7 @@
 <body>
 <div id="wrap">
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 97: endless bricks</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 98: the wood is quiet</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -1614,7 +1614,7 @@
     const m=MOVES[P.combo],fx=Math.sin(P.face),fz=Math.cos(P.face);
     let any=knockPoachers(P.pos.x,P.pos.z,m.reach,fx,fz,m.arc)>0;
     // the giant: its legs are what a man with a spear can reach
-    if(giant.g&&!giant.down){
+    if(giant.g&&!giant.down&&!giant.gone){
       const gx=giant.g.position.x-P.pos.x,gz=giant.g.position.z-P.pos.z;
       const gd=Math.hypot(gx,gz);
       if(gd<m.reach+1.6&&(gx*fx+gz*fz)/(gd||1)>m.arc-0.25){ if(giantHit(1))any=true; }
@@ -2051,7 +2051,8 @@
   // eighty metres, which is usually a worse trade.
   const poachers=[];     // the old name, kept so everything wired to it still works
   {
-    for(let i=0;i<10;i++){
+    const MONSTERS=0;   // the wood is empty of them now
+    for(let i=0;i<MONSTERS;i++){
       const g=new THREE.Group();
       const hideM=M(0x1b1f1a,0.98,0),limbM=M(0x141713,0.98,0),
             clawM=M(0x6c6050,0.6,0.2),
@@ -2653,9 +2654,11 @@
     }
     const t=beastTally();
     const ft=folkTally();
-    $('ani').textContent=(hidden?'HIDDEN ('+hideWhy+')':hideWhy)
-      +' · '+poachersLeft()+' monsters'+(hunting?' · '+hunting+' hunting you':'')
-      +' · people: '+ft.safe+' safe, '+ft.out+' still out there'+(ft.lost?', '+ft.lost+' taken':'');
+    const any=poachersLeft();
+    $('ani').textContent=(any?((hidden?'HIDDEN ('+hideWhy+')':hideWhy)+' · '+any+' monsters'
+        +(hunting?' · '+hunting+' hunting you':''))
+      :'The wood is quiet')
+      +' · people: '+ft.safe+' safe, '+ft.out+' out in the wood'+(ft.lost?', '+ft.lost+' taken':'');
   }
 
   // ================= the torch =================
@@ -2759,8 +2762,8 @@
       legs.push({hip,low});
     }
     g.traverse(o=>{if(o.isMesh&&o.material!==eyeM&&o.material!==glowM)o.castShadow=true;});
-    g.position.set(-120,0,-130);scene.add(g);
-    giant.g=g;giant.head=head;giant.arms=arms;giant.legs=legs;giant.S=S;
+    g.position.set(-120,0,-130);   // not added to the world: there is no giant now
+    giant.gone=true;giant.g=g;giant.head=head;giant.arms=arms;giant.legs=legs;giant.S=S;
     giant.eyeM=eyeM;giant.glowM=glowM;
     giant.tx=-120;giant.tz=-130;
     addCollider(-1.4,1.4,0,3.2,-1.2,1.2,{giant:true});   // placeholder, moved each frame
@@ -2783,6 +2786,7 @@
     return true;
   }
   function updateGiant(dt){
+    if(giant.gone)return;
     const g=giant.g,S=giant.S;
     if(giant.down){
       giant.down=Math.min(1,giant.down+dt*0.8);
