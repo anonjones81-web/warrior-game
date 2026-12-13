@@ -35,7 +35,7 @@
 <div id="wrap">
   <div id="fade" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40"></div>
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 99: a door, a bed, and morning</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 100: your house is saved</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -2437,13 +2437,13 @@
       if(c.col)c.col.alive=false;
       const was=c.fix;c.fix=null;c.obj=null;c.col=null;c.open=false;
       DIG.cells.set(kOf(gx,gz),c);
-      toast(was==='door'?'Door taken down.':'Bed taken away.',1400);return;
+      toast(was==='door'?'Door taken down.':'Bed taken away.',1400);saveWorld();return;
     }
     if(c.up>0){                       // take the top block back off a wall
       const b=c.blocks.pop();c.up--;
       if(b){scene.remove(b.mesh);b.mesh.geometry.dispose();b.col.alive=false;}
       DIG.cells.set(kOf(gx,gz),c);P.built=Math.max(0,(P.built||0)-1);
-      toast('Brick taken back off.',1100);return;
+      toast('Brick taken back off.',1100);saveWorld();return;
     }
     if(c.d>=DIG.max){toast('That is as deep as the rock lets you go.',1800);return;}
     // Try the dig, then check every hole in the ground can still be walked out of
@@ -2457,7 +2457,7 @@
     }
     rebuildGroundHoles();rebuildPits();
     shake=Math.max(shake,0.10);
-    toast('Dug out.',1000);
+    toast('Dug out.',1000);saveWorld();
   }
   function placeHere(){
     // you never run out: there are always more bricks in the bag
@@ -2468,7 +2468,7 @@
     if(c.d>0){                        // fill the hole back in first
       c.d--;DIG.cells.set(kOf(gx,gz),c);
       rebuildGroundHoles();rebuildPits();
-      toast('Filled back in.',1200);return;
+      toast('Filled back in.',1200);saveWorld();return;
     }
     if(c.fix){toast('Something is already there.',1500);return;}
     const kind=HOT[hotSel].k;
@@ -2476,23 +2476,10 @@
       if(c.up>0){toast('Take the bricks off that square first.',1800);return;}
       const cx=cxOf(gx),cz=czOf(gz);
       if(Math.hypot(P.pos.x-cx,P.pos.z-cz)<1.0){toast('Step back a pace first.',1600);return;}
-      if(kind==='door'){
-        const d=makeDoor();
-        d.pivot.position.set(cx-0.56,0,cz);d.pivot.rotation.y=Math.round(P.face/(Math.PI/2))*(Math.PI/2);
-        d.pivot.position.set(cx,0,cz);
-        scene.add(d.pivot);
-        c.fix='door';c.obj=d;c.open=false;
-        c.col=addCollider(cx-DIG.cell/2,cx+DIG.cell/2,0,2.0,cz-DIG.cell/2,cz+DIG.cell/2);
-        DIG.cells.set(kOf(gx,gz),c);
-        toast('Door hung. Press E to open it.',2200);return;
-      }
-      const b=makeBed();
-      b.position.set(cx,0,cz);b.rotation.y=Math.round(P.face/(Math.PI/2))*(Math.PI/2);
-      scene.add(b);
-      c.fix='bed';c.obj=b;
-      c.col=addCollider(cx-0.58,cx+0.58,0,0.56,cz-1.06,cz+1.06);
-      DIG.cells.set(kOf(gx,gz),c);
-      toast('Bed made. Press E to sleep.',2200);return;
+      const rot=Math.round(P.face/(Math.PI/2))*(Math.PI/2);
+      addFixture(gx,gz,kind,rot,false);
+      toast(kind==='door'?'Door hung. Press E to open it.':'Bed made. Press E to sleep.',2200);
+      saveWorld();return;
     }
     if(c.up>=14){toast('That is as high as it will stack.',1600);return;}
     const y0=c.up*DIG.step, y1=y0+DIG.step;
@@ -2508,6 +2495,7 @@
     DIG.cells.set(kOf(gx,gz),c);
     P.built=(P.built||0)+1;
     toast('Brick laid · '+P.built+' so far',1000);
+    saveWorld();
   }
   // Can every dug cell be walked out of? Start from the cells still at ground
   // level and keep adding any hole that has a neighbour you could climb up into.
@@ -2538,6 +2526,86 @@
     const gx=gxOf(x),gz=gzOf(z);
     const c=DIG.cells.get(kOf(gx,gz));
     return (c&&c.d>0&&c.up===0)?-c.d*DIG.step:0;
+  }
+  function addBrick(gx,gz){
+    const c=DIG.cells.get(kOf(gx,gz))||{d:0,up:0,blocks:[]};
+    const y0=c.up*DIG.step,y1=y0+DIG.step;
+    const m=new THREE.Mesh(new THREE.BoxGeometry(DIG.cell,DIG.step,DIG.cell),dirtM);
+    m.position.set(cxOf(gx),(y0+y1)/2,czOf(gz));
+    m.castShadow=true;m.receiveShadow=true;scene.add(m);
+    const col=addCollider(cxOf(gx)-DIG.cell/2,cxOf(gx)+DIG.cell/2,y0,y1,
+                          czOf(gz)-DIG.cell/2,czOf(gz)+DIG.cell/2);
+    c.blocks=c.blocks||[];c.blocks.push({mesh:m,col});c.up++;
+    DIG.cells.set(kOf(gx,gz),c);
+  }
+  function addFixture(gx,gz,kind,rot,open){
+    const c=DIG.cells.get(kOf(gx,gz))||{d:0,up:0,blocks:[]};
+    const cx=cxOf(gx),cz=czOf(gz);
+    if(kind==='door'){
+      const d=makeDoor();
+      d.pivot.position.set(cx,0,cz);d.pivot.rotation.y=rot;
+      scene.add(d.pivot);
+      c.fix='door';c.obj=d;c.open=!!open;c.rot=rot;
+      c.col=addCollider(cx-DIG.cell/2,cx+DIG.cell/2,0,2.0,cz-DIG.cell/2,cz+DIG.cell/2);
+      c.col.alive=!c.open;
+      if(c.open)d.leaf.rotation.y=-1.45;
+    }else{
+      const b=makeBed();
+      b.position.set(cx,0,cz);b.rotation.y=rot;scene.add(b);
+      c.fix='bed';c.obj=b;c.rot=rot;
+      c.col=addCollider(cx-0.58,cx+0.58,0,0.56,cz-1.06,cz+1.06);
+    }
+    DIG.cells.set(kOf(gx,gz),c);
+  }
+  // ---- keeping what he builds ----
+  // Saved in this browser, so the house is still standing when the laptop
+  // comes back on. Wrapped up because storage can be full or switched off.
+  const SAVE_KEY='warrior.world.v1';
+  let saveT=0;
+  function saveWorld(){saveT=0.6;}          // written a moment after the last change
+  function writeWorld(){
+    try{
+      const cells=[];
+      for(const [k,c] of DIG.cells){
+        if(!c.d&&!c.up&&!c.fix)continue;
+        cells.push([k,c.d|0,c.up|0,c.fix||0,c.open?1:0,+(c.rot||0).toFixed(3)]);
+      }
+      localStorage.setItem(SAVE_KEY,JSON.stringify({v:1,day:isDay,cells}));
+    }catch(e){}
+  }
+  function updateSave(dt){
+    if(saveT<=0)return;
+    saveT-=dt;
+    if(saveT<=0)writeWorld();
+  }
+  function loadWorld(){
+    let data=null;
+    try{ const raw=localStorage.getItem(SAVE_KEY); if(!raw)return 0; data=JSON.parse(raw); }
+    catch(e){ return 0; }
+    if(!data||!data.cells||!data.cells.length)return 0;
+    let n=0;
+    // the holes first, so the ground is right before anything stands on it
+    for(const [k,d] of data.cells){
+      if(d>0){const c=DIG.cells.get(k)||{d:0,up:0,blocks:[]};c.d=d;DIG.cells.set(k,c);n++;}
+    }
+    rebuildGroundHoles();rebuildPits();
+    for(const [k,d,up,fix,open,rot] of data.cells){
+      const [gx,gz]=k.split(',').map(Number);
+      for(let i=0;i<up;i++){addBrick(gx,gz);n++;}
+      if(fix){addFixture(gx,gz,fix,rot||0,!!open);n++;}
+    }
+    if(data.day)setTimeOfDay(true);
+    return n;
+  }
+  function wipeWorld(){
+    for(const [k,c] of [...DIG.cells]){
+      if(c.blocks)for(const b of c.blocks){scene.remove(b.mesh);b.col.alive=false;}
+      if(c.obj){scene.remove(c.obj.pivot||c.obj);if(c.col)c.col.alive=false;}
+      DIG.cells.delete(k);
+    }
+    rebuildGroundHoles();rebuildPits();
+    try{localStorage.removeItem(SAVE_KEY);}catch(e){}
+    toast('Everything you built has been cleared away.',2600);
   }
   function digTally(){
     let dug=0,built=0;
@@ -2629,7 +2697,7 @@
     const f=sleep.t>0.5?(1-sleep.t)*2:sleep.t*2;      // fade down then back up
     $('fade').style.opacity=String(Math.min(1,1-f));
     if(sleep.phase===0&&sleep.t<0.5){
-      sleep.phase=1;setTimeOfDay(!isDay);P.hp=100;
+      sleep.phase=1;setTimeOfDay(!isDay);P.hp=100;saveWorld();
       $('hpfill').style.width='100%';$('hpn').textContent='100';
       toast(isDay?'Morning. You feel rested.':'Night again. You feel rested.',2600);
     }
@@ -2651,7 +2719,7 @@
     if(!f)return false;
     if(f.fix==='door'){
       f.open=!f.open;
-      f.col.alive=!f.open;
+      f.col.alive=!f.open;f.rot=f.rot||0;saveWorld();
       toast(f.open?'The door swings open.':'The door closes.',1300);
       return true;
     }
@@ -3785,11 +3853,19 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  // put back whatever he built last time he played
+  {
+    const n=loadWorld();
+    if(n)setTimeout(()=>toast('Your building is where you left it.',3000),1200);
+  }
+  // and write it out if the tab is closed before the timer fires
+  window.addEventListener('beforeunload',writeWorld);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)writeWorld();});
   frame();
 })();
 </script>
