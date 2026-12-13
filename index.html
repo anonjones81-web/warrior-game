@@ -35,7 +35,7 @@
 <div id="wrap">
   <div id="fade" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40"></div>
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 102: bathroom, books, pickaxe</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 103: snowy mountains</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -200,18 +200,25 @@
   // ---------- ground, roads, pavements ----------
   // grass: a mottled green with blades scratched into it and bare patches
   const groundTex=(()=>{const c=cvs(256,256),g=c.getContext('2d');
-    g.fillStyle='#4e6e34';g.fillRect(0,0,256,256);
-    for(let i=0;i<70;i++){const x=rr()*256,y=rr()*256,r=10+rr()*34;
+    // snow: almost white, with the faint blue of its own shadow in the hollows
+    g.fillStyle='#e9eef6';g.fillRect(0,0,256,256);
+    for(let i=0;i<80;i++){const x=rr()*256,y=rr()*256,r=12+rr()*40;
       const cg=g.createRadialGradient(x,y,1,x,y,r);
-      cg.addColorStop(0,rr()<0.5?'rgba(96,126,60,0.55)':'rgba(58,82,40,0.55)');
+      cg.addColorStop(0,rr()<0.5?'rgba(255,255,255,0.75)':'rgba(176,196,224,0.42)');
       cg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=cg;g.beginPath();g.arc(x,y,r,0,7);g.fill();}
-    for(let i=0;i<14;i++){const x=rr()*256,y=rr()*256,r=5+rr()*13;   // worn earth
+    for(let i=0;i<10;i++){const x=rr()*256,y=rr()*256,r=6+rr()*15;   // rock showing through
       const cg=g.createRadialGradient(x,y,1,x,y,r);
-      cg.addColorStop(0,'rgba(104,82,54,0.5)');cg.addColorStop(1,'rgba(104,82,54,0)');
+      cg.addColorStop(0,'rgba(132,134,140,0.34)');cg.addColorStop(1,'rgba(132,134,140,0)');
       g.fillStyle=cg;g.beginPath();g.arc(x,y,r,0,7);g.fill();}
-    for(let i=0;i<5200;i++){const x=rr()*256,y=rr()*256,h=2+rr()*5;
-      g.strokeStyle='rgba('+(60+rr()*70|0)+','+(95+rr()*70|0)+','+(40+rr()*40|0)+','+(0.25+rr()*0.5).toFixed(2)+')';
-      g.lineWidth=0.8;g.beginPath();g.moveTo(x,y);g.lineTo(x+(rr()-0.5)*2.4,y-h);g.stroke();}
+    for(let i=0;i<1400;i++){          // drift lines the wind has combed into it
+      const x=rr()*256,y=rr()*256,w=6+rr()*26;
+      g.strokeStyle='rgba(255,255,255,'+(0.10+rr()*0.3).toFixed(2)+')';
+      g.lineWidth=0.7+rr()*1.6;g.beginPath();g.moveTo(x,y);
+      g.lineTo(x+w,y+(rr()-0.5)*3);g.stroke();}
+    for(let i=0;i<2600;i++){          // the grain of it, and the odd ice crystal
+      const x=rr()*256,y=rr()*256;
+      g.fillStyle=rr()<0.18?'rgba(255,255,255,0.95)':'rgba('+(188+rr()*44|0)+','+(202+rr()*40|0)+',226,'+(0.14+rr()*0.3).toFixed(2)+')';
+      g.fillRect(x,y,0.8+rr()*1.6,0.8+rr()*1.6);}
     return mkTex(c,90,90);})();
   const groundM=new THREE.MeshStandardMaterial({map:groundTex,roughness:0.95,metalness:0});
   // The middle of the map is laid as a grid of small tiles rather than one sheet,
@@ -460,17 +467,17 @@
         g.lineWidth=0.6+rr()*1.6;const x=rr()*64;g.beginPath();g.moveTo(x,rr()*128);g.lineTo(x+(rr()-0.5)*4,rr()*128);g.stroke();}
       return mkTex(c,1,2);})();
     const trunkM=new THREE.MeshStandardMaterial({map:barkTex,roughness:0.95}),
-          pineM=new THREE.MeshStandardMaterial({color:0x2c4a2a,roughness:0.95}),
-          pineM2=new THREE.MeshStandardMaterial({color:0x37592f,roughness:0.95}),
-          leafM=new THREE.MeshStandardMaterial({color:0x4a7a33,roughness:0.95}),
-          leafM2=new THREE.MeshStandardMaterial({color:0x5d8c3c,roughness:0.95}),
-          rockM=new THREE.MeshStandardMaterial({color:0x7d7a72,roughness:0.95}),
-          bushM=new THREE.MeshStandardMaterial({color:0x3f6b2e,roughness:0.97});
+          pineM=new THREE.MeshStandardMaterial({color:0x1d3328,roughness:0.95}),
+          pineM2=new THREE.MeshStandardMaterial({color:0x24402f,roughness:0.95}),
+          leafM=new THREE.MeshStandardMaterial({color:0xdfe8f2,roughness:0.92}),   // snow on the boughs
+          leafM2=new THREE.MeshStandardMaterial({color:0xeef3fa,roughness:0.92}),
+          rockM=new THREE.MeshStandardMaterial({color:0xb9bfc9,roughness:0.92}),
+          bushM=new THREE.MeshStandardMaterial({color:0xe4ebf4,roughness:0.95});
     const trunkG=new THREE.CylinderGeometry(0.21,0.34,1,7),
           coneG=new THREE.ConeGeometry(1,1,8),
           ballG=new THREE.SphereGeometry(1,7,5),
           rockG=new THREE.SphereGeometry(1,6,4);
-    const trunks=[],pines=[],pines2=[],leaves=[],leaves2=[],rocks=[],bushes=[];
+    const trunks=[],pines=[],pines2=[],leaves=[],leaves2=[],rocks=[],bushes=[],caps=[];
     BUSH.length=0;
     const M4=new THREE.Matrix4(),Q=new THREE.Quaternion(),E=new THREE.Euler();
     const put=(arr,x,y,z,sx,sy,sz,ry,rz)=>{
@@ -490,14 +497,23 @@
         // a pine: three skirts of needles, narrowing toward the top
         for(let k=0;k<3;k++){
           const t=k/2, cy=h*(0.42+t*0.30), cr=(2.5+h*0.10)*(1-t*0.46), ch=h*(0.34-t*0.07);
-          put(k%2?pines2:pines,x,cy+ch*0.5,z,cr,ch,cr,Math.random()*6.283);
+          const spin=Math.random()*6.283;
+          put(k%2?pines2:pines,x,cy+ch*0.5,z,cr,ch,cr,spin);
+          // the snow lying on top of that skirt, a shade wider and much shallower
+          put(caps,x,cy+ch*0.80,z,cr*0.94,ch*0.44,cr*0.94,spin);
         }
+        // and a cap on the very point of it
+        put(caps,x,h*0.985,z,(2.5+h*0.10)*0.32,h*0.11,(2.5+h*0.10)*0.32,0);
       }else{
         // a broadleaf: a few overlapping clumps
         for(let k=0;k<3;k++){
           const a=Math.random()*6.283,rr2=Math.random()*1.3;
-          put(k%2?leaves2:leaves,x+Math.cos(a)*rr2,h*0.80+Math.random()*1.2,z+Math.sin(a)*rr2,
-              2.0+Math.random()*1.5,1.6+Math.random()*1.2,2.0+Math.random()*1.5,Math.random()*6.283);
+          const cx2=x+Math.cos(a)*rr2, cz2=z+Math.sin(a)*rr2;
+          const cy2=h*0.80+Math.random()*1.2;
+          const w=2.0+Math.random()*1.5, hh=1.6+Math.random()*1.2, d=2.0+Math.random()*1.5;
+          const spin=Math.random()*6.283;
+          put(k%2?pines2:pines,cx2,cy2,cz2,w*0.86,hh*0.86,d*0.86,spin);   // bare crown
+          put(k%2?leaves2:leaves,cx2,cy2+hh*0.42,cz2,w*0.80,hh*0.44,d*0.80,spin); // snow on it
         }
       }
       addCollider(x-r*1.1,x+r*1.1,0,h*0.7,z-r*1.1,z+r*1.1).flat=true;   // a truck flattens a trunk
@@ -528,12 +544,31 @@
     flush(trunks,trunkG,trunkM,true);
     flush(pines,coneG,pineM,true);flush(pines2,coneG,pineM2,true);
     flush(leaves,ballG,leafM,true);flush(leaves2,ballG,leafM2,true);
+    flush(caps,coneG,leafM,true);
     flush(rocks,rockG,rockM,true);flush(bushes,ballG,bushM,false);
 
     // ---- the water ----
-    const waterM=new THREE.MeshStandardMaterial({color:0x2f5f72,roughness:0.12,metalness:0.35,
-                                                 transparent:true,opacity:0.86});
-    const bedM=new THREE.MeshStandardMaterial({color:0x6b6354,roughness:1});
+    // frozen: pale, hard and a little see-through, with the dark water beneath
+    const iceTex=(()=>{
+      const c=cvs(256,256),g=c.getContext('2d');
+      g.fillStyle='#bcd6e4';g.fillRect(0,0,256,256);
+      for(let i=0;i<120;i++){      // the cracks in it
+        g.strokeStyle='rgba(255,255,255,'+(0.18+rr()*0.5).toFixed(2)+')';
+        g.lineWidth=0.5+rr()*1.8;g.beginPath();
+        let x=rr()*256,y=rr()*256;g.moveTo(x,y);
+        for(let k=0;k<4;k++){x+=(rr()-0.5)*70;y+=(rr()-0.5)*70;g.lineTo(x,y);}
+        g.stroke();
+      }
+      for(let i=0;i<40;i++){      // drifts of snow lying on it
+        const x=rr()*256,y=rr()*256,r=10+rr()*40;
+        const cg=g.createRadialGradient(x,y,1,x,y,r);
+        cg.addColorStop(0,'rgba(255,255,255,0.65)');cg.addColorStop(1,'rgba(255,255,255,0)');
+        g.fillStyle=cg;g.beginPath();g.arc(x,y,r,0,7);g.fill();
+      }
+      return mkTex(c,10,10);})();
+    const waterM=new THREE.MeshStandardMaterial({map:iceTex,color:0xdbe9f2,roughness:0.14,
+                                                 metalness:0.30,transparent:true,opacity:0.94});
+    const bedM=new THREE.MeshStandardMaterial({color:0x4a5560,roughness:1});
     // the river, built as a ribbon of quads following its own curve
     for(let z=-215;z<215;z+=10){
       const x0=riverX(z),x1=riverX(z+10);
@@ -2863,10 +2898,11 @@
     return g;
   }
   // ---- day and night, which sleeping turns over ----
-  const NIGHT={bg:0x05070d,fog:0x05070d,near:22,far:150,hemiSky:0x2d3a55,hemiGround:0x090d15,
-               hemiI:0.52,sunC:0x9db3e0,sunI:0.34,fillI:0.11,exp:1.14};
-  const DAY={bg:0x8fb6e0,fog:0xbcd2e8,near:40,far:300,hemiSky:0x9dc4ef,hemiGround:0x4a5340,
-             hemiI:0.95,sunC:0xfff0d6,sunI:1.35,fillI:0.26,exp:1.05};
+  // Snow throws light back up at everything, so even the night is not truly dark.
+  const NIGHT={bg:0x0a1222,fog:0x15233a,near:26,far:190,hemiSky:0x47608c,hemiGround:0x2b3850,
+               hemiI:0.80,sunC:0xbcd2f2,sunI:0.46,fillI:0.18,exp:1.12};
+  const DAY={bg:0xa8c8e8,fog:0xd6e6f4,near:46,far:330,hemiSky:0xc5dcf4,hemiGround:0x8fa2b8,
+             hemiI:1.15,sunC:0xfff6e6,sunI:1.45,fillI:0.30,exp:1.02};
   let isDay=false;
   function setTimeOfDay(day){
     const T=day?DAY:NIGHT;isDay=day;
@@ -3020,6 +3056,65 @@
     if(isDay){clearZombies(true);return;}
     const have=poachers.filter(m=>m.zombie&&!m.down).length;
     if(have<ZOM.want)spawnZombies(ZOM.want-have);
+  }
+  // ---- mountains all round, and the snow coming down ----
+  {
+    // A ring of peaks far enough out that you never reach them, so the wood
+    // sits in a bowl with rock and snow above it on every side.
+    const rockFar=M(0x6e7580,0.96,0), snowFar=M(0xeef4fb,0.90,0);
+    const peaks=new THREE.Group();
+    for(let i=0;i<46;i++){
+      const a=(i/46)*6.283+(rr()-0.5)*0.06;
+      const dist=330+rr()*120;
+      const h=90+rr()*170, r=70+rr()*90;
+      const x=Math.cos(a)*dist, z=Math.sin(a)*dist;
+      const m=new THREE.Mesh(new THREE.ConeGeometry(r,h,7,1),rockFar);
+      m.position.set(x,h*0.5-14,z);m.rotation.y=rr()*6.283;peaks.add(m);
+      // the snow line near the top
+      const cap=new THREE.Mesh(new THREE.ConeGeometry(r*0.42,h*0.40,7,1),snowFar);
+      cap.position.set(x,h*0.80-14,z);cap.rotation.y=m.rotation.y;peaks.add(cap);
+    }
+    peaks.frustumCulled=false;scene.add(peaks);
+  }
+  // falling snow, kept in a box that travels with him so it is always around him
+  const SNOW={n:1400,box:46};
+  let snowPts=null,snowPos=null,snowVel=null;
+  {
+    const g2=new THREE.BufferGeometry();
+    snowPos=new Float32Array(SNOW.n*3);snowVel=new Float32Array(SNOW.n*3);
+    for(let i=0;i<SNOW.n;i++){
+      snowPos[i*3]=(rr()-0.5)*SNOW.box;
+      snowPos[i*3+1]=rr()*26;
+      snowPos[i*3+2]=(rr()-0.5)*SNOW.box;
+      snowVel[i*3]=(rr()-0.5)*0.5;
+      snowVel[i*3+1]=-(0.9+rr()*1.5);
+      snowVel[i*3+2]=(rr()-0.5)*0.5;
+    }
+    g2.setAttribute('position',new THREE.BufferAttribute(snowPos,3));
+    const fl=cvs(32,32),fg=fl.getContext('2d');
+    const rg=fg.createRadialGradient(16,16,0,16,16,16);
+    rg.addColorStop(0,'rgba(255,255,255,1)');rg.addColorStop(0.45,'rgba(255,255,255,0.75)');
+    rg.addColorStop(1,'rgba(255,255,255,0)');
+    fg.fillStyle=rg;fg.fillRect(0,0,32,32);
+    const fTex=new THREE.CanvasTexture(fl);
+    snowPts=new THREE.Points(g2,new THREE.PointsMaterial({size:0.16,map:fTex,transparent:true,
+      opacity:0.9,depthWrite:false,sizeAttenuation:true,fog:false}));
+    snowPts.frustumCulled=false;scene.add(snowPts);
+  }
+  function updateSnow(dt){
+    const bx=P.pos.x,bz=P.pos.z,h=SNOW.box/2;
+    for(let i=0;i<SNOW.n;i++){
+      const o=i*3;
+      snowPos[o]+=snowVel[o]*dt;
+      snowPos[o+1]+=snowVel[o+1]*dt;
+      snowPos[o+2]+=snowVel[o+2]*dt;
+      // wrap it back round him, and back up to the top when it lands
+      if(snowPos[o+1]<-2){snowPos[o+1]=24+rr()*4;
+        snowPos[o]=bx+(rr()-0.5)*SNOW.box;snowPos[o+2]=bz+(rr()-0.5)*SNOW.box;continue;}
+      if(snowPos[o]<bx-h)snowPos[o]+=SNOW.box; else if(snowPos[o]>bx+h)snowPos[o]-=SNOW.box;
+      if(snowPos[o+2]<bz-h)snowPos[o+2]+=SNOW.box; else if(snowPos[o+2]>bz+h)snowPos[o+2]-=SNOW.box;
+    }
+    snowPts.geometry.attributes.position.needsUpdate=true;
   }
   // ---- being hidden ----
   // Crouched and still inside a bush, or crouched behind a trunk, and nothing finds you.
@@ -4163,11 +4258,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,pick,FIX,spawnZombies,clearZombies,nightWatch,ZOM,waterTopAt,rebuildPools,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,updateSnow,SNOW,pick,FIX,spawnZombies,clearZombies,nightWatch,ZOM,waterTopAt,rebuildPools,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   // put back whatever he built last time he played
   {
     const n=loadWorld();
@@ -4176,6 +4271,7 @@
   // and write it out if the tab is closed before the timer fires
   window.addEventListener('beforeunload',writeWorld);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)writeWorld();});
+  setTimeOfDay(false);     // start on the winter night palette, not the old forest one
   nightWatch();            // it is night when you arrive, so they are already about
   frame();
 })();
