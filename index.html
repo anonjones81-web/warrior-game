@@ -35,7 +35,7 @@
 <div id="wrap">
   <div id="fade" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40"></div>
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 104: mountains you can climb</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 105: the world has no edge</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -138,6 +138,15 @@
     const i0=Math.floor((c.x0-2.8)/CELL),i1=Math.floor((c.x1+2.8)/CELL),j0=Math.floor((c.z0-2.8)/CELL),j1=Math.floor((c.z1+2.8)/CELL);
     for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const k=ckey(i,j);let a=grid.get(k);if(!a){a=[];grid.set(k,a);}a.push(c);}
   }
+  function gridRemove(c){
+    const i0=Math.floor((c.x0-2.8)/CELL),i1=Math.floor((c.x1+2.8)/CELL),
+          j0=Math.floor((c.z0-2.8)/CELL),j1=Math.floor((c.z1+2.8)/CELL);
+    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+      const a=grid.get(ckey(i,j));if(!a)continue;
+      const k=a.indexOf(c);if(k>=0)a.splice(k,1);
+    }
+    const k2=colliders.indexOf(c);if(k2>=0)colliders.splice(k2,1);
+  }
   function near(x,z){return grid.get(ckey(Math.floor(x/CELL),Math.floor(z/CELL)))||EMPTY;}
   function addCollider(x0,x1,y0,y1,z0,z1,extra){const c={x0,x1,y0,y1,z0,z1,alive:true};if(extra)Object.assign(c,extra);colliders.push(c);gridAdd(c);return c;}
   function boxMesh(x0,x1,y0,y1,z0,z1,mat,cast){
@@ -220,6 +229,7 @@
       g.fillStyle=rr()<0.18?'rgba(255,255,255,0.95)':'rgba('+(188+rr()*44|0)+','+(202+rr()*40|0)+',226,'+(0.14+rr()*0.3).toFixed(2)+')';
       g.fillRect(x,y,0.8+rr()*1.6,0.8+rr()*1.6);}
     return mkTex(c,90,90);})();
+  let updateChunks=()=>{}, chunkCount=()=>0;
   const groundM=new THREE.MeshStandardMaterial({map:groundTex,roughness:0.95,metalness:0});
   // The middle of the map is laid as a grid of small tiles rather than one sheet,
   // because you cannot cut a hole in a single sheet. Digging deletes tiles from it.
@@ -235,48 +245,36 @@
   // Real ground, not scenery: every one of these is a height the world asks about,
   // so he can walk up it, build on it and fall off it. They sit outside the flat
   // middle, which stays level for building.
-  const MTN=[
-    {x:-168,z:-150,r:150,h:168,n:'the Great Horn'},
-    {x: 182,z:-128,r:132,h:126,n:'the North Saddle'},
-    {x: 150,z: 168,r:146,h:148,n:'the Long Ridge'},
-    {x:-186,z: 160,r:124,h:110,n:'the Watcher'},
-    {x:  12,z:-212,r:118,h: 96,n:'the Pale Shoulder'},
-    {x:-232,z:  22,r:106,h: 88,n:'the Elbow'},
-    {x: 236,z:  40,r:112,h:102,n:'the Last Tooth'}
-  ];
-  function mountainHeight(x,z){
-    let y=0;
-    for(let i=0;i<MTN.length;i++){
-      const m=MTN[i];
-      const d=Math.hypot(x-m.x,z-m.z);
-      if(d>=m.r)continue;
-      const t=1-d/m.r;
-      // steep in the middle, easing off at the foot so you can get onto it
-      let v=m.h*(t*t*(3-2*t));
-      // a bit of roughness so it is not a perfect cone
-      v+=Math.sin(x*0.055+m.x)*Math.cos(z*0.048+m.z)*m.h*0.035*t;
-      if(v>y)y=v;
-    }
-    return y;
+  // ---- the land itself, worked out from where you are standing ----
+  // There is no edge to this. Height comes from a noise function, so it exists
+  // everywhere, and the ground is built in squares around him as he walks.
+  function hash2(i,j){
+    // Math.imul keeps every step inside 32 bits; plain * overflows into floats
+    // and the bits come out lumpy, which flattens the whole world.
+    let h=Math.imul(i|0,374761393)+Math.imul(j|0,668265263);
+    h=Math.imul(h^(h>>>13),1274126177);
+    h^=h>>>16;
+    return (h>>>0)/4294967296;
   }
-  // the ground outside the flat middle, built as four sheets with the mountains
-  // pushed up out of them
-  { const R=250,hh=DIG.half,SEG=1.9;
-    for(const [w,d,cx,cz] of [[2*R,R-hh,0,-(hh+(R-hh)/2)],[2*R,R-hh,0,hh+(R-hh)/2],
-                              [R-hh,2*hh,-(hh+(R-hh)/2),0],[R-hh,2*hh,hh+(R-hh)/2,0]]){
-      const g2=new THREE.PlaneGeometry(w,d,Math.ceil(w/SEG),Math.ceil(d/SEG));
-      const uv=g2.attributes.uv;
-      for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/500*90,uv.getY(i)*d/500*90);
-      const pa=g2.attributes.position;
-      for(let i=0;i<pa.count;i++){
-        const wx=cx+pa.getX(i), wz=cz-pa.getY(i);     // the plane lies down about X
-        pa.setZ(i,mountainHeight(wx,wz));
-      }
-      g2.computeVertexNormals();
-      const m=new THREE.Mesh(g2,groundM);
-      m.rotation.x=-Math.PI/2;m.position.set(cx,0,cz);m.receiveShadow=true;
-      m.castShadow=true;m.frustumCulled=false;scene.add(m);
-    }
+  function vnoise(x,z){
+    const xi=Math.floor(x),zi=Math.floor(z),xf=x-xi,zf=z-zi;
+    const u=xf*xf*(3-2*xf),v=zf*zf*(3-2*zf);
+    const a=hash2(xi,zi),b=hash2(xi+1,zi),c2=hash2(xi,zi+1),d=hash2(xi+1,zi+1);
+    return (a*(1-u)+b*u)*(1-v)+(c2*(1-u)+d*u)*v;
+  }
+  const HOME_FLAT=84, HOME_EDGE=158;     // the valley he builds in stays level
+  function mountainHeight(x,z){
+    let h=vnoise(x/430+11.3,z/430-4.7)*162
+         +vnoise(x/158-2.1,z/158+8.9)*56
+         +vnoise(x/56 +5.5,z/56 -1.2)*15
+         +vnoise(x/19 -7.7,z/19 +3.4)*3.4;
+    h-=66;
+    if(h<0)h*=0.10;                      // shallow hollows, not chasms
+    const d=Math.hypot(x,z);
+    if(d<=HOME_FLAT)return 0;
+    let t=(d-HOME_FLAT)/(HOME_EDGE-HOME_FLAT);
+    if(t>1)t=1;
+    return h*(t*t*(3-2*t));
   }
   const ground=digMesh;
 
@@ -516,77 +514,154 @@
           coneG=new THREE.ConeGeometry(1,1,8),
           ballG=new THREE.SphereGeometry(1,7,5),
           rockG=new THREE.SphereGeometry(1,6,4);
-    const trunks=[],pines=[],pines2=[],leaves=[],leaves2=[],rocks=[],bushes=[],caps=[];
-    BUSH.length=0;
+    // ---------------------------------------------------------------
+    // The world is built in squares around him and thrown away behind.
+    // Each square works out its own trees from its own coordinates, so the
+    // same place always comes out the same however many times you walk past.
+    // ---------------------------------------------------------------
+    const CH=64, VIEW=4, SEG=22;              // metres per square, squares each way
+    const chunks=new Map();
     const M4=new THREE.Matrix4(),Q=new THREE.Quaternion(),E=new THREE.Euler();
-    const put=(arr,x,y,z,sx,sy,sz,ry,rz)=>{
-      E.set(0,ry||0,rz||0);Q.setFromEuler(E);
-      arr.push(new THREE.Matrix4().compose(new V3(x,y,z),Q,new V3(sx,sy,sz)));
-    };
-    let tries=0,planted=0;
-    while(planted<430&&tries<40000){
-      tries++;
-      const x=(Math.random()*2-1)*205, z=(Math.random()*2-1)*205;
-      if(inClearing(x,z,3)||inWater(x,z,-4))continue;
-      const my=mountainHeight(x,z);
-      if(my>132)continue;                 // bare rock above the tree line
-      const pine=Math.random()<0.58;
-      const h=pine?(8+Math.random()*13):(6+Math.random()*7);
-      const r=0.30+h*0.035;
-      put(trunks,x,my+h*0.42,z,r,h*0.84,r,Math.random()*6.283);
-      if(pine){
-        // a pine: three skirts of needles, narrowing toward the top
-        for(let k=0;k<3;k++){
-          const t=k/2, cy=h*(0.42+t*0.30), cr=(2.5+h*0.10)*(1-t*0.46), ch=h*(0.34-t*0.07);
-          const spin=Math.random()*6.283;
-          put(k%2?pines2:pines,x,my+cy+ch*0.5,z,cr,ch,cr,spin);
-          // the snow lying on top of that skirt, a shade wider and much shallower
-          put(caps,x,my+cy+ch*0.80,z,cr*0.94,ch*0.44,cr*0.94,spin);
+    BUSH.length=0;
+
+    function chunkRnd(cx,cz){                  // its own dice, same every time
+      let s2=(cx*73856093)^(cz*19349663)^0x9e3779b9;
+      return ()=>{s2=(s2*1664525+1013904223)|0;return ((s2>>>8)&0xffffff)/0x1000000;};
+    }
+    function buildChunk(cx,cz){
+      const g=new THREE.Group();
+      const x0=cx*CH, z0=cz*CH;
+      // the ground of this square
+      const geo=new THREE.PlaneGeometry(CH,CH,SEG,SEG);
+      { const uv=geo.attributes.uv;
+        for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*CH/500*90+cx*CH/500*90,
+                                              uv.getY(i)*CH/500*90-cz*CH/500*90);
+        const pa=geo.attributes.position;
+        for(let i=0;i<pa.count;i++){
+          const wx=x0+CH/2+pa.getX(i), wz=z0+CH/2-pa.getY(i);
+          pa.setZ(i,mountainHeight(wx,wz));
         }
-        // and a cap on the very point of it
-        put(caps,x,my+h*0.985,z,(2.5+h*0.10)*0.32,h*0.11,(2.5+h*0.10)*0.32,0);
-      }else{
-        // a broadleaf: a few overlapping clumps
-        for(let k=0;k<3;k++){
-          const a=Math.random()*6.283,rr2=Math.random()*1.3;
-          const cx2=x+Math.cos(a)*rr2, cz2=z+Math.sin(a)*rr2;
-          const cy2=my+h*0.80+Math.random()*1.2;
-          const w=2.0+Math.random()*1.5, hh=1.6+Math.random()*1.2, d=2.0+Math.random()*1.5;
-          const spin=Math.random()*6.283;
-          put(k%2?pines2:pines,cx2,cy2,cz2,w*0.86,hh*0.86,d*0.86,spin);   // bare crown
-          put(k%2?leaves2:leaves,cx2,cy2+hh*0.42,cz2,w*0.80,hh*0.44,d*0.80,spin); // snow on it
+        geo.computeVertexNormals();
+        // The home valley already has its own ground - the grid he digs and
+        // builds on - so cut this square's ground away wherever that covers it,
+        // or the two sheets fight and his holes show the wrong floor through.
+        const HG=DIG.N*DIG.cell/2;
+        if(Math.abs(x0+CH/2)<HG+CH&&Math.abs(z0+CH/2)<HG+CH){
+          const idx=geo.index.array, keep=[];
+          for(let iy=0;iy<SEG;iy++)for(let ix=0;ix<SEG;ix++){
+            const wx=x0+(ix+0.5)*CH/SEG, wz=z0+(iy+0.5)*CH/SEG;
+            if(Math.abs(wx)<HG&&Math.abs(wz)<HG)continue;
+            const o=(iy*SEG+ix)*6;
+            for(let q=0;q<6;q++)keep.push(idx[o+q]);
+          }
+          geo.setIndex(keep);
         }
       }
-      addCollider(x-r*1.1,x+r*1.1,my,my+h*0.7,z-r*1.1,z+r*1.1).flat=true;   // a truck flattens a trunk
-      planted++;
+      const gm=new THREE.Mesh(geo,groundM);
+      gm.rotation.x=-Math.PI/2;gm.position.set(x0+CH/2,0,z0+CH/2);
+      gm.receiveShadow=true;gm.castShadow=true;gm.frustumCulled=false;g.add(gm);
+
+      // what grows on it
+      const R=chunkRnd(cx,cz);
+      const trunks=[],pines=[],pines2=[],leaves=[],leaves2=[],rocks=[],bushes=[],caps=[];
+      const put=(arr,x,y,z,sx,sy,sz,ry,rz)=>{
+        E.set(0,ry||0,rz||0);Q.setFromEuler(E);
+        M4.compose(new THREE.Vector3(x,y,z),Q,new THREE.Vector3(sx,sy,sz));
+        arr.push(M4.clone());
+      };
+      const cols=[];                            // this square's tree colliders
+      const home=Math.hypot(x0+CH/2,z0+CH/2)<HOME_FLAT+40;
+      const nTrees=home?10:26+Math.floor(R()*22);
+      for(let i=0;i<nTrees;i++){
+        const x=x0+R()*CH, z=z0+R()*CH;
+        if(inClearing(x,z,3)||inWater(x,z,-4))continue;
+        const my=mountainHeight(x,z);
+        if(my>132)continue;                     // bare rock above the tree line
+        const pine=R()<0.62;
+        const h=pine?(8+R()*13):(6+R()*7);
+        const r=0.30+h*0.035;
+        put(trunks,x,my+h*0.42,z,r,h*0.84,r,R()*6.283);
+        if(pine){
+          for(let k=0;k<3;k++){
+            const t=k/2, cy=h*(0.42+t*0.30), cr=(2.5+h*0.10)*(1-t*0.46), ch=h*(0.34-t*0.07);
+            const spin=R()*6.283;
+            put(k%2?pines2:pines,x,my+cy+ch*0.5,z,cr,ch,cr,spin);
+            put(caps,x,my+cy+ch*0.80,z,cr*0.94,ch*0.44,cr*0.94,spin);
+          }
+          put(caps,x,my+h*0.985,z,(2.5+h*0.10)*0.32,h*0.11,(2.5+h*0.10)*0.32,0);
+        }else{
+          for(let k=0;k<3;k++){
+            const a2=R()*6.283,rr2=R()*1.3;
+            const cx2=x+Math.cos(a2)*rr2, cz2=z+Math.sin(a2)*rr2;
+            const cy2=my+h*0.80+R()*1.2;
+            const w=2.0+R()*1.5, hh=1.6+R()*1.2, d2=2.0+R()*1.5, spin=R()*6.283;
+            put(k%2?pines2:pines,cx2,cy2,cz2,w*0.86,hh*0.86,d2*0.86,spin);
+            put(k%2?leaves2:leaves,cx2,cy2+hh*0.42,cz2,w*0.80,hh*0.44,d2*0.80,spin);
+          }
+        }
+        const col=addCollider(x-r*1.1,x+r*1.1,my,my+h*0.7,z-r*1.1,z+r*1.1);
+        col.flat=true;cols.push(col);
+      }
+      const myBush=[];
+      for(let i=0;i<(home?12:30);i++){
+        const x=x0+R()*CH, z=z0+R()*CH;
+        if(inClearing(x,z,1)||inWater(x,z,0))continue;
+        const sc=0.6+R()*1.3, my=mountainHeight(x,z);
+        if(my>138)continue;
+        put(bushes,x,my+sc*0.45,z,sc*1.3,sc*0.75,sc*1.3,R()*6.283);
+        const rec={x,z,r:sc*1.25};myBush.push(rec);BUSH.push(rec);
+      }
+      for(let i=0;i<(home?8:16);i++){
+        const x=x0+R()*CH, z=z0+R()*CH;
+        if(inClearing(x,z,1))continue;
+        const sc=0.5+R()*2.3, my=mountainHeight(x,z);
+        put(rocks,x,my+sc*0.30,z,sc*1.2,sc*0.62,sc*1.0,R()*6.283,(R()-0.5)*0.3);
+        if(sc>1.5){const c=addCollider(x-sc,x+sc,my,my+sc*0.8,z-sc*0.9,z+sc*0.9);
+                   if(sc<2.1)c.flat=true;cols.push(c);}
+      }
+      const flush=(list,geo2,mat,cast)=>{
+        if(!list.length)return;
+        const im=new THREE.InstancedMesh(geo2,mat,list.length);
+        for(let i=0;i<list.length;i++)im.setMatrixAt(i,list[i]);
+        im.instanceMatrix.needsUpdate=true;im.castShadow=!!cast;im.receiveShadow=true;
+        im.frustumCulled=false;g.add(im);
+      };
+      flush(trunks,trunkG,trunkM,true);
+      flush(pines,coneG,pineM,true);flush(pines2,coneG,pineM2,true);
+      flush(leaves,ballG,leafM,true);flush(leaves2,ballG,leafM2,true);
+      flush(caps,coneG,leafM,true);
+      flush(rocks,rockG,rockM,true);flush(bushes,ballG,bushM,false);
+      scene.add(g);
+      return {g,cols,bush:myBush};
     }
-    // undergrowth, and boulders along the water
-    for(let i=0;i<520;i++){
-      const x=(Math.random()*2-1)*210, z=(Math.random()*2-1)*210;
-      if(inClearing(x,z,1)||inWater(x,z,0))continue;
-      const sc=0.6+Math.random()*1.3, my=mountainHeight(x,z);
-      put(bushes,x,my+sc*0.45,z,sc*1.3,sc*0.75,sc*1.3,Math.random()*6.283);
-      BUSH.push({x,z,r:sc*1.25});
+    function dropChunk(c){
+      scene.remove(c.g);
+      c.g.traverse(o=>{if(o.isMesh){if(o.geometry&&o.geometry.dispose&&o.geometry!==trunkG&&
+        o.geometry!==coneG&&o.geometry!==ballG&&o.geometry!==rockG)o.geometry.dispose();}});
+      for(const col of c.cols){col.alive=false;gridRemove(col);}
+      for(const b of c.bush){const i=BUSH.indexOf(b);if(i>=0)BUSH.splice(i,1);}
     }
-    for(let i=0;i<190;i++){
-      const x=(Math.random()*2-1)*210, z=(Math.random()*2-1)*210;
-      if(inClearing(x,z,1))continue;
-      const sc=0.5+Math.random()*2.3, my=mountainHeight(x,z);
-      put(rocks,x,my+sc*0.30,z,sc*1.2,sc*0.62,sc*1.0,Math.random()*6.283,(Math.random()-0.5)*0.3);
-      if(sc>1.5){const c=addCollider(x-sc,x+sc,my,my+sc*0.8,z-sc*0.9,z+sc*0.9);if(sc<2.1)c.flat=true;}
-    }
-    const flush=(list,geo,mat,cast)=>{
-      if(!list.length)return;
-      const im=new THREE.InstancedMesh(geo,mat,list.length);
-      for(let i=0;i<list.length;i++)im.setMatrixAt(i,list[i]);
-      im.instanceMatrix.needsUpdate=true;im.castShadow=!!cast;im.receiveShadow=true;
-      im.frustumCulled=false;scene.add(im);
+    let lastCX=1e9,lastCZ=1e9;
+    updateChunks=function(force){
+      const cx=Math.floor(P.pos.x/CH), cz=Math.floor(P.pos.z/CH);
+      if(!force&&cx===lastCX&&cz===lastCZ)return;
+      lastCX=cx;lastCZ=cz;
+      const want=new Set();
+      for(let i=-VIEW;i<=VIEW;i++)for(let j=-VIEW;j<=VIEW;j++){
+        if(i*i+j*j>VIEW*VIEW+VIEW)continue;        // a rough circle, not a square
+        want.add((cx+i)+','+(cz+j));
+      }
+      for(const k of want){
+        if(chunks.has(k))continue;
+        const [i,j]=k.split(',').map(Number);
+        chunks.set(k,buildChunk(i,j));
+      }
+      for(const [k,c] of [...chunks]){
+        if(want.has(k))continue;
+        dropChunk(c);chunks.delete(k);
+      }
     };
-    flush(trunks,trunkG,trunkM,true);
-    flush(pines,coneG,pineM,true);flush(pines2,coneG,pineM2,true);
-    flush(leaves,ballG,leafM,true);flush(leaves2,ballG,leafM2,true);
-    flush(caps,coneG,leafM,true);
-    flush(rocks,rockG,rockM,true);flush(bushes,ballG,bushM,false);
+    chunkCount=()=>chunks.size;
 
     // ---- the water ----
     // frozen: pale, hard and a little see-through, with the dark water beneath
@@ -3988,7 +4063,7 @@
     const dfl=digFloorAt(P.pos.x,P.pos.z);
     const fl=dfl<0?dfl:mountainHeight(P.pos.x,P.pos.z);
     if(P.pos.y<fl){P.pos.y=fl;P.vy=0;P.onGround=true;}
-    P.pos.x=Math.max(-240,Math.min(240,P.pos.x));P.pos.z=Math.max(-240,Math.min(240,P.pos.z));
+    
     return {sprint,moving:P.onGround&&P.speed>0.1};
   }
 
@@ -4301,11 +4376,11 @@
   mission.phase='start';
   function frame(){
     const dt=Math.min(clock.getDelta(),0.05);
-    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
+    const info=stepSim(dt);animate(dt,info);updateWorld(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updateChunks(false);updatePoachers(dt);updateGiant(dt);updateBirds(dt);updateMission(dt);
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,MTN,mountainHeight,updateSnow,SNOW,pick,FIX,spawnZombies,clearZombies,nightWatch,ZOM,waterTopAt,rebuildPools,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updateSnow(dt);updateChunks(false);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,updateChunks,chunkCount,mountainHeight,HOME_FLAT,updateSnow,SNOW,pick,FIX,spawnZombies,clearZombies,nightWatch,ZOM,waterTopAt,rebuildPools,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   // put back whatever he built last time he played
   {
     const n=loadWorld();
@@ -4314,6 +4389,7 @@
   // and write it out if the tab is closed before the timer fires
   window.addEventListener('beforeunload',writeWorld);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)writeWorld();});
+  updateChunks(true);      // build the land around him before the first frame
   setTimeOfDay(false);     // start on the winter night palette, not the old forest one
   nightWatch();            // it is night when you arrive, so they are already about
   frame();
