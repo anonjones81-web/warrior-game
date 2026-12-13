@@ -35,14 +35,14 @@
 <div id="wrap">
   <div id="fade" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40"></div>
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 101: zombies and a pool</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 102: bathroom, books, pickaxe</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
     Hold Ctrl to duck &nbsp; Double-tap a direction to dodge or backflip &nbsp; Sprint-jump to flip<br>
-    1 brick · 2 door · 3 bed · 4 water &nbsp; B places what you are holding &nbsp; G takes it back &nbsp; E opens a door or sleeps in a bed &nbsp; Left click or Q to strike with the sword &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a blade until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
+    1 brick · 2 door · 3 bed · 4 water · 5 toilet · 6 tap · 7 bookshelf · 8 book &nbsp; B places what you are holding &nbsp; G takes it back &nbsp; E uses what is in front of him &nbsp; Z swaps sword and diamond pickaxe &nbsp; Left click or Q to strike with the sword &nbsp; Hold X or right mouse to fire the rail cannon &nbsp; E by the truck to drive it, X works its gun &nbsp; The giant turns a blade until it swings &nbsp; Its blows cost nothing for the first five minutes &nbsp; T switches the torch &nbsp; Ctrl to crouch — hold still in a bush and they cannot find you &nbsp; V recentres the view
   </div>
-  <div id="state" class="panel">Truck: <span id="trk">parked</span><br>Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Holding: <span id="hold">Brick</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
+  <div id="state" class="panel">Truck: <span id="trk">parked</span><br>Giant: <span id="gnt">100 / 100</span><br>Torch: <span id="tor">on</span><br>Cannon: <span id="gun">ready</span><br>Holding: <span id="hold">Brick</span><br>In hand: <span id="tool">Sword</span><br>Animals: <span id="ani">—</span><br>Health: <span id="hpn">100</span><div id="hpbar" style="height:7px;background:#3a1418;border-radius:4px;margin:3px 0 5px;overflow:hidden"><div id="hpfill" style="height:100%;width:100%;background:linear-gradient(90deg,#d94b4b,#ff8a6a);transition:width .12s"></div></div>State: <span id="st">–</span><br>Speed: <span id="sp">0</span><br>Height: <span id="ht">0</span> m<br>Floor: <span id="fl">–</span><br><span id="items"></span></div>
   <div id="timer" class="panel">0:00</div>
   <div id="obj" class="panel"></div>
   <div id="prompt" class="panel"></div>
@@ -1169,6 +1169,40 @@
     const cap=new THREE.Mesh(new THREE.CylinderGeometry(0.010,0.010,0.018,8),brassM);
     cap.position.y=-0.122;spear.add(cap);
   }
+  // --- a diamond pickaxe ---
+  const pick=new THREE.Group();
+  { const haftM=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.86,metalness:0.03}),
+          bindM=M(0x2b2218,0.95,0),
+          diaM=new THREE.MeshStandardMaterial({color:0x6fe6e0,roughness:0.06,metalness:0.25,
+                 emissive:new THREE.Color(0x15555a),emissiveIntensity:1.0}),
+          diaDark=M(0x2f8f93,0.12,0.4);
+    const haft=new THREE.Mesh(new THREE.CylinderGeometry(0.021,0.025,0.86,10),haftM);
+    haft.castShadow=true;pick.add(haft);
+    for(let i=0;i<5;i++){
+      const w=new THREE.Mesh(new THREE.TorusGeometry(0.024,0.0035,5,12),bindM);
+      w.position.y=-0.10+i*0.035;w.rotation.x=Math.PI/2;pick.add(w);
+    }
+    // the head: a bar across the top with two swept diamond points
+    const collar=new THREE.Mesh(new THREE.BoxGeometry(0.070,0.075,0.070),diaDark);
+    collar.position.y=0.415;collar.castShadow=true;pick.add(collar);
+    for(const sx of [-1,1]){
+      const arm=new THREE.Mesh(new THREE.BoxGeometry(0.195,0.052,0.052),diaM);
+      arm.position.set(sx*0.115,0.448,0);arm.rotation.z=sx*0.30;
+      arm.castShadow=true;pick.add(arm);
+      const tip=new THREE.Mesh(new THREE.ConeGeometry(0.030,0.125,4),diaM);
+      tip.position.set(sx*0.223,0.392,0);tip.rotation.z=sx*(Math.PI/2+0.30);
+      tip.rotation.y=Math.PI/4;tip.castShadow=true;pick.add(tip);
+      // a facet catching the light along the top of each arm
+      const fac=new THREE.Mesh(new THREE.BoxGeometry(0.175,0.012,0.030),M(0xcffaf6,0.03,0.2));
+      fac.position.set(sx*0.112,0.474,0.014);fac.rotation.z=sx*0.30;pick.add(fac);
+    }
+    const cap=new THREE.Mesh(new THREE.SphereGeometry(0.028,12,10),diaDark);
+    cap.position.y=-0.44;pick.add(cap);
+  }
+  // it hangs off the other shoulder when the sword is out
+  const pickBack=new THREE.Group();pickBack.position.set(0.11,0.28,-0.272);
+  pickBack.rotation.set(0.14,0,0.68);torso.add(pickBack);
+  pickBack.add(pick);
   // a scabbard on his back for it to live in
   { const scabM=new THREE.MeshStandardMaterial({map:texLeather,roughness:0.9,metalness:0.02}),
           fitM=M(0xb08a42,0.3,0.88);
@@ -1439,7 +1473,7 @@
   function fmt(t){t=Math.max(0,Math.floor(t));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
 
   // ================= Player =================
-  const P={dirt:0,gv:new THREE.Vector3(),pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
+  const P={dirt:0,tool:'sword',digT:0,gv:new THREE.Vector3(),pos:START.clone(),vy:0,onGround:true,face:0,flying:false,speed:0,climbing:false,cn:new V3(),climbPh:0,
            hp:100,inv:0,atkT:0,atkCd:0,combo:0,hitDone:false,stuckT:0,land:0,landT:0,spaceT:0,
            duck:false,dodgeT:0,dodgeX:0,dodgeZ:0,flipT:0,tapKey:'',tapT:0};
   const R=0.4,H=1.9,STEP=0.42;
@@ -1528,6 +1562,11 @@
       if(b)breakIt(b);              // a window in front of him still comes first
       else { const n=callFolk(); if(!n)callBeasts(); }
     }
+    if(e.code==='KeyZ'&&!e.repeat){
+      P.tool=(P.tool==='pick')?'sword':'pick';
+      $('tool').textContent=P.tool==='pick'?'Diamond pickaxe':'Sword';
+      toast(P.tool==='pick'?'Diamond pickaxe in hand. G to dig.':'Sword in hand.',1800);
+    }
     if(e.code==='KeyG'&&!e.repeat&&!truck.inIt){digHere();}
     if(e.code==='KeyB'&&!e.repeat&&!truck.inIt){placeHere();}
     if(false){
@@ -1536,6 +1575,10 @@
     if(e.code==='Digit2'&&!e.repeat)setHot(1);
     if(e.code==='Digit3'&&!e.repeat)setHot(2);
     if(e.code==='Digit4'&&!e.repeat)setHot(3);
+    if(e.code==='Digit8'&&!e.repeat)setHot(7);
+    if(e.code==='Digit7'&&!e.repeat)setHot(6);
+    if(e.code==='Digit6'&&!e.repeat)setHot(5);
+    if(e.code==='Digit5'&&!e.repeat)setHot(4);
     if(e.code==='KeyE'&&mission.phase==='active'){ if(!useFixture())interact(); }
     if(e.code==='Enter'){if(mission.phase==='failed')retry();else if(mission.phase==='brief')startMission();}
   });
@@ -2472,12 +2515,13 @@
     return inGrid(gx,gz)?{gx,gz}:null;
   }
   function digHere(){
+    P.digT=0.34;                       // a swing of whatever is in his hand
     const a=aimCell();
     if(!a){toast('Too far out for digging. Work nearer the middle.',2000);return;}
     const {gx,gz}=a;
     const c=DIG.cells.get(kOf(gx,gz))||{d:0,up:0,blocks:[]};
     if(c.fix){
-      scene.remove(c.obj.pivot||c.obj);
+      scene.remove(c.obj.pivot||c.obj.g||c.obj);
       if(c.col)c.col.alive=false;
       const was=c.fix;c.fix=null;c.obj=null;c.col=null;c.open=false;
       DIG.cells.set(kOf(gx,gz),c);
@@ -2503,7 +2547,7 @@
     }
     rebuildGroundHoles();rebuildPits();
     shake=Math.max(shake,0.10);
-    toast('Dug out.',1000);saveWorld();
+    toast(P.tool==='pick'?'The pickaxe bites. Dug out.':'Dug out.',1000);saveWorld();
   }
   function placeHere(){
     // you never run out: there are always more bricks in the bag
@@ -2590,9 +2634,25 @@
     c.blocks=c.blocks||[];c.blocks.push({mesh:m,col});c.up++;
     DIG.cells.set(kOf(gx,gz),c);
   }
+  const FIX={
+    toilet:{make:makeToilet,box:[0.30,0.86,0.34]},
+    tap:   {make:makeTap,   box:[0.34,1.02,0.30]},
+    shelf: {make:makeShelf, box:[0.56,1.62,0.20]},
+    book:  {make:makeBook,  box:[0.22,0.10,0.26]}
+  };
   function addFixture(gx,gz,kind,rot,open){
     const c=DIG.cells.get(kOf(gx,gz))||{d:0,up:0,blocks:[]};
     const cx=cxOf(gx),cz=czOf(gz);
+    const F=FIX[kind];
+    if(F){
+      const made=F.make();
+      const obj=made.g||made;
+      obj.position.set(cx,cellTop(gx,gz),cz);obj.rotation.y=rot;scene.add(obj);
+      c.fix=kind;c.obj=made;c.rot=rot;
+      c.col=addCollider(cx-F.box[0],cx+F.box[0],0,F.box[1],cz-F.box[2],cz+F.box[2]);
+      DIG.cells.set(kOf(gx,gz),c);
+      return;
+    }
     if(kind==='door'){
       const d=makeDoor();
       d.pivot.position.set(cx,0,cz);d.pivot.rotation.y=rot;
@@ -2665,10 +2725,12 @@
     return {dug,built,laid:P.built||0,bricks:'endless'};
   }
   // ---- what you are holding: bricks, a door, or a bed ----
-  const HOT=[{k:'brick',name:'Brick'},{k:'door',name:'Door'},{k:'bed',name:'Bed'},{k:'water',name:'Water'}];
+  const HOT=[{k:'brick',name:'Brick'},{k:'door',name:'Door'},{k:'bed',name:'Bed'},
+             {k:'water',name:'Water'},{k:'toilet',name:'Toilet'},{k:'tap',name:'Tap & basin'},
+             {k:'shelf',name:'Bookshelf'},{k:'book',name:'Book'}];
   let hotSel=0;
   function setHot(i){hotSel=i;$('hold').textContent=HOT[i].name;
-    toast('Holding: '+HOT[i].name+'   (1 brick · 2 door · 3 bed · 4 water)',1600);}
+    toast('Holding: '+HOT[i].name,1500);}
 
   const woodM=(()=>{
     const c=cvs(128,128),g=c.getContext('2d');
@@ -2700,6 +2762,87 @@
       hg.position.set(-0.02,y,0);leaf.add(hg);
     }
     return {pivot,leaf};
+  }
+  const porcM=M(0xf2f1ec,0.14,0.04), chromeM=M(0xc9d2d8,0.12,0.95),
+        seatM=M(0xe7e6e0,0.30,0.03);
+  function makeToilet(){
+    const g=new THREE.Group();
+    const bowl=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.17,0.40,16),porcM);
+    bowl.position.set(0,0.24,0.10);bowl.castShadow=true;g.add(bowl);
+    const foot=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.12,0.34),porcM);
+    foot.position.set(0,0.06,0.08);g.add(foot);
+    const rim=new THREE.Mesh(new THREE.TorusGeometry(0.21,0.038,8,20),seatM);
+    rim.rotation.x=Math.PI/2;rim.position.set(0,0.455,0.10);rim.scale.z=1.14;g.add(rim);
+    const lid=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.045,0.47),seatM);
+    lid.position.set(0,0.50,0.02);lid.rotation.x=-1.25;lid.castShadow=true;g.add(lid);
+    const cist=new THREE.Mesh(new THREE.BoxGeometry(0.46,0.46,0.20),porcM);
+    cist.position.set(0,0.52,-0.20);cist.castShadow=true;g.add(cist);
+    const top=new THREE.Mesh(new THREE.BoxGeometry(0.50,0.045,0.24),porcM);
+    top.position.set(0,0.76,-0.20);g.add(top);
+    const btn=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,0.03,12),chromeM);
+    btn.position.set(0.12,0.79,-0.20);g.add(btn);
+    return g;
+  }
+  function makeTap(){
+    const g=new THREE.Group();
+    const ped=new THREE.Mesh(new THREE.CylinderGeometry(0.095,0.135,0.62,14),porcM);
+    ped.position.y=0.31;ped.castShadow=true;g.add(ped);
+    const basin=new THREE.Mesh(new THREE.CylinderGeometry(0.30,0.22,0.17,20),porcM);
+    basin.position.y=0.70;basin.castShadow=true;g.add(basin);
+    const hollow=new THREE.Mesh(new THREE.CylinderGeometry(0.255,0.18,0.14,20),M(0xdedbd4,0.3,0));
+    hollow.position.y=0.735;g.add(hollow);
+    const spout=new THREE.Mesh(new THREE.CylinderGeometry(0.022,0.022,0.22,10),chromeM);
+    spout.position.set(0,0.88,-0.21);g.add(spout);
+    const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.020,0.020,0.17,10),chromeM);
+    arm.rotation.z=Math.PI/2;arm.rotation.y=0.0;arm.position.set(0,0.98,-0.14);
+    arm.rotation.x=Math.PI/2;g.add(arm);
+    for(const sx of [-1,1]){
+      const h=new THREE.Mesh(new THREE.CylinderGeometry(0.030,0.030,0.035,10),chromeM);
+      h.position.set(sx*0.14,0.86,-0.20);g.add(h);
+    }
+    const flow=new THREE.Mesh(new THREE.CylinderGeometry(0.016,0.020,0.20,8),
+      new THREE.MeshStandardMaterial({color:0x8fd6ef,transparent:true,opacity:0.65,
+        emissive:new THREE.Color(0x2b6a84),roughness:0.05}));
+    flow.position.set(0,0.78,-0.06);flow.visible=false;g.add(flow);
+    return {g,flow};
+  }
+  const bookCols=[0x8a2f2a,0x2f4e8a,0x2f6b3f,0x7a5f23,0x5a2f6b,0x27405a,0x8a5a2f];
+  function makeShelf(){
+    const g=new THREE.Group();
+    const side=(sx)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(0.06,1.60,0.34),woodM);
+      m.position.set(sx*0.52,0.80,0);m.castShadow=true;g.add(m);};
+    side(-1);side(1);
+    const back=new THREE.Mesh(new THREE.BoxGeometry(1.10,1.60,0.03),woodM);
+    back.position.set(0,0.80,-0.165);g.add(back);
+    for(const y of [0.06,0.52,0.98,1.44]){
+      const sh=new THREE.Mesh(new THREE.BoxGeometry(1.04,0.05,0.34),woodM);
+      sh.position.set(0,y,0);sh.castShadow=true;g.add(sh);
+    }
+    // the books themselves, leaning at different angles
+    for(const y of [0.06,0.52,0.98]){
+      let x=-0.46;
+      while(x<0.44){
+        const w=0.030+rr()*0.035,h=0.26+rr()*0.11;
+        const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,0.22+rr()*0.06),
+                               M(bookCols[Math.floor(rr()*bookCols.length)],0.92,0));
+        b.position.set(x+w/2,y+0.025+h/2,0.02);
+        if(rr()<0.14)b.rotation.z=(rr()-0.5)*0.5;
+        b.castShadow=true;g.add(b);
+        x+=w+0.004+rr()*0.01;
+      }
+    }
+    return g;
+  }
+  function makeBook(){
+    const g=new THREE.Group();
+    const cov=M(0x6a2f2a,0.9,0);
+    const b=new THREE.Mesh(new THREE.BoxGeometry(0.30,0.055,0.40),cov);
+    b.position.y=0.028;b.castShadow=true;g.add(b);
+    const pages=new THREE.Mesh(new THREE.BoxGeometry(0.275,0.040,0.375),M(0xeee7d2,0.95,0));
+    pages.position.set(0.006,0.028,0);g.add(pages);
+    const band=new THREE.Mesh(new THREE.BoxGeometry(0.035,0.058,0.40),M(0xb08a42,0.4,0.8));
+    band.position.set(-0.126,0.028,0);g.add(band);
+    return g;
   }
   function makeBed(){
     const g=new THREE.Group();
@@ -2777,11 +2920,25 @@
       return true;
     }
     if(f.fix==='bed'){sleepIn();return true;}
+    if(f.fix==='toilet'){toast('Flushed. Very civilised for a dark wood.',2200);return true;}
+    if(f.fix==='tap'){
+      f.on=!f.on;
+      if(f.obj&&f.obj.flow)f.obj.flow.visible=f.on;
+      toast(f.on?'The tap runs.':'Tap off.',1500);return true;
+    }
+    if(f.fix==='shelf'||f.fix==='book'){
+      const lines=['“Chapter One. The wood was dark, and something was moving in it.”',
+                   '“…and the warrior laid the last brick before the sun went down.”',
+                   '“On the keeping of bees, and why they will not be kept.”',
+                   '“A map, badly drawn, of a river that is not there any more.”',
+                   '“He slept, and the morning came, and the ash blew off the grass.”'];
+      toast(lines[Math.floor(Math.random()*lines.length)],4200);return true;
+    }
     return false;
   }
   function updateFixtures(dt){
     for(const [,c] of DIG.cells){
-      if(c.fix!=='door'||!c.obj)continue;
+      if(c.fix!=='door'||!c.obj||!c.obj.leaf)continue;
       const want=c.open?-1.45:0;
       c.obj.leaf.rotation.y+=(want-c.obj.leaf.rotation.y)*Math.min(1,dt*7);
     }
@@ -3660,6 +3817,7 @@
       P.vy=9;P.onGround=false;
       if(sprint&&P.speed>5){P.vy=10.5;P.flipT=0.78;}      // a running jump turns into a flip
     }
+    P.digT=Math.max(0,(P.digT||0)-dt);
     P.swimT=Math.max(0,(P.swimT||0)-dt);
     P.flying=!!flyKey&&!P.swim&&P.swimT<=0;
     const wat=waterTopAt(P.pos.x,P.pos.z);
@@ -3768,8 +3926,14 @@
       }
     }
     // the spear comes off his back into his hand while he fights, and goes back after
-    { const want=(P.atkT>0&&!P.climbing)?spearHand:spearBack;
-      if(spear.parent!==want){want.add(spear);spear.position.set(0,0,0);spear.rotation.set(0,0,0);} }
+    // whichever tool he has chosen goes into his hand when he swings; the other
+    // one stays on his back
+    { const usingPick=P.tool==='pick';
+      const held=usingPick?pick:spear, stowed=usingPick?spear:pick;
+      const home=usingPick?pickBack:spearBack, away=usingPick?spearBack:pickBack;
+      const want=((P.atkT>0||P.digT>0)&&!P.climbing)?spearHand:home;
+      if(held.parent!==want){want.add(held);held.position.set(0,0,0);held.rotation.set(0,0,0);}
+      if(stowed.parent!==away){away.add(stowed);stowed.position.set(0,0,0);stowed.rotation.set(0,0,0);} }
     // the cannon comes off his back into both hands while he shoots
     { const want=(GUN.aim>0&&!P.climbing)?gunHand:gunBack;
       if(cannon.parent!==want){want.add(cannon);cannon.position.set(0,0,0);cannon.rotation.set(0,0,0);} }
@@ -4003,7 +4167,7 @@
     const cur=renderObj();updateHud(dt,cur);updateCamera();
     renderer.render(scene,camera);requestAnimationFrame(frame);
   }
-  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,spawnZombies,clearZombies,nightWatch,ZOM,waterTopAt,rebuildPools,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
+  window.__g={warrior,camera,scene,updateCamera,setFreeze:(v)=>{freezeCam=v;},sim:(dt)=>{const i=stepSim(dt);updateTruck(dt,false);updateTorch(dt);updateCannon(dt);updateBeasts(dt);updateFolk(dt);updateFixtures(dt);updateSleep(dt);updateSave(dt);updatePoachers(dt);updateGiant(dt);updateBirds(dt);animate(dt,i);updateWorld(dt);updateMission(dt);},parts,P,mission,fire,victims,startDodge,truck,enterTruck,exitTruck,nearTruck,truckFire,truckBlocked,giant,giantHit,torch,torchLight,GUN,fireCannon,bolts,beasts,birds,poachers,folk,folkTally,callFolk,updateFolk,DIG,digHere,placeHere,digTally,pick,FIX,spawnZombies,clearZombies,nightWatch,ZOM,waterTopAt,rebuildPools,saveWorld,writeWorld,loadWorld,wipeWorld,setHot,useFixture,sleepIn,setTimeOfDay,isDay:()=>isDay,HOT,digFloorAt,aimCell,cellTop,BUSH,isHidden:()=>hidden,hideWhy:()=>hideWhy,alertAll,knockPoachers,callBeasts,beastTally,poachersLeft,inSanctuary,SANC,blastHole,rubble,cars,foes,strike,hurtPlayer,groundAtDbg:(x,z,f)=>groundAt(x,z,f),freeHim,pointIn,blockedAt,freed:()=>freeCount,HOLLOW,near,rinfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),extPos,colliders,keys,BC,FH,safePos,startMission,setCam:(y,p)=>{camYaw=y;camPitch=p;},findBreakable,breakIt,pools,shards,bloodPool,bloodSpray,dbgArm:()=>[+armR.rotation.x.toFixed(3),+armL.rotation.x.toFixed(3),spear.parent===spearHand?"hand":"back"]};
   // put back whatever he built last time he played
   {
     const n=loadWorld();
