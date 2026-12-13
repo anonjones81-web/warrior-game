@@ -35,7 +35,7 @@
 <div id="wrap">
   <div id="fade" style="position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40"></div>
   <div id="hud" class="panel">
-    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 108: five lands, and birds to hunt</span><br>
+    <b>WARRIOR: THE GREAT ADVENTURE</b> &nbsp;Mission 1 &nbsp;<span style="color:#7ddc8b">build 109: no more red checkerboard</span><br>
     Arrow keys move (W A S D also work) &nbsp; Mouse look &nbsp; Shift sprint<br>
     Tap Space jump &nbsp; Hold Space fly &nbsp; Hold C climb a wall (↑/↓ up-down, ←/→ sideways)<br>
     F smash glass / door &nbsp; E interact / hold to spray &nbsp; R respawn<br>
@@ -274,7 +274,7 @@
     }
     for(let i=0;i<2800;i++){          // grit, and cinders still orange at the edge
       const x=rr()*256,y=rr()*256;
-      g.fillStyle=rr()<0.012?'rgba(226,104,36,0.7)':'rgba('+(34+rr()*64|0)+','+(32+rr()*58|0)+','+(34+rr()*58|0)+','+(0.16+rr()*0.36).toFixed(2)+')';
+      g.fillStyle=rr()<0.004?'rgba(190,96,40,0.45)':'rgba('+(34+rr()*64|0)+','+(32+rr()*58|0)+','+(34+rr()*58|0)+','+(0.16+rr()*0.36).toFixed(2)+')';
       g.fillRect(x,y,0.8+rr()*1.7,0.8+rr()*1.7);}
     return mkTex(c,90,90);})();
   let updateChunks=()=>{}, chunkCount=()=>0;
@@ -295,8 +295,11 @@
       for(const p of pts)g.lineTo(p[0],p[1]);g.stroke();
     }
     return mkTex(c,90,90);})();
-  const groundM=new THREE.MeshStandardMaterial({map:groundTex,roughness:0.92,metalness:0,
-    emissiveMap:lavaGlowTex,emissive:new THREE.Color(0xffffff),emissiveIntensity:0.30});
+  // No emissive map on the ground. It was tiled ninety times across the world, so
+  // each copy of the glowing cracks was sub-metre, and once the camera moved the
+  // pattern aliased into a red checkerboard across the whole screen. The lava
+  // pools laid into each square do the glowing instead.
+  const groundM=new THREE.MeshStandardMaterial({map:groundTex,roughness:0.92,metalness:0});
   // The middle of the map is laid as a grid of small tiles rather than one sheet,
   // because you cannot cut a hole in a single sheet. Digging deletes tiles from it.
   const DIG={cell:1.2,N:160,half:96,step:0.40,max:6,cells:new Map()};
@@ -603,7 +606,7 @@
     const CH=64, VIEW=4, SEG=22;              // metres per square, squares each way
     // One set of materials per land. The ground texture is painted once each,
     // from the same recipe with different colours in it.
-    function landGround(base,blotchA,blotchB,speck,lineA,lineB,glow){
+    function landGround(base,blotchA,blotchB,speck,lineA,lineB){
       const c=cvs(256,256),g=c.getContext('2d');
       g.fillStyle=base;g.fillRect(0,0,256,256);
       for(let i=0;i<80;i++){const x=rr()*256,y=rr()*256,r=12+rr()*44;
@@ -617,8 +620,6 @@
       for(let i=0;i<2600;i++){const x=rr()*256,y=rr()*256;
         g.fillStyle=speck(rr());g.fillRect(x,y,0.8+rr()*1.7,0.8+rr()*1.7);}
       const m=new THREE.MeshStandardMaterial({map:mkTex(c,90,90),roughness:0.94,metalness:0});
-      if(glow){m.emissiveMap=lavaGlowTex;m.emissive=new THREE.Color(0xffffff);
-               m.emissiveIntensity=0.30;}
       return m;
     }
     const LANDMAT=[
